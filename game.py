@@ -1,0 +1,386 @@
+"""Game states and the main loop."""
+import random
+
+import pygame
+
+from entities import Dog, Target
+from gun_input import Calibration, PointerGun
+from settings import CALIBRATION_PATH
+from theme import Theme, list_themes
+
+MENU, CALIBRATE, INTRO, WAVE, REACT, ROUND_END, GAME_OVER = (
+    "menu", "calibrate", "intro", "wave", "react", "round_end", "game_over")
+
+# Where the calibration targets appear, as fractions of the screen size.
+CALIBRATION_POINTS = [(0.12, 0.15), (0.88, 0.15), (0.5, 0.5), (0.12, 0.85), (0.88, 0.85)]
+
+
+class Button:
+    def __init__(self, label, center, action):
+        self.label, self.center, self.action = label, center, action
+        self.rect = pygame.Rect(0, 0, 320, 56)
+        self.rect.center = center
+
+
+class Game:
+    def __init__(self, settings, theme_name=None):
+        self.settings = settings
+        self.size = (settings["screen_width"], settings["screen_height"])
+        pygame.init()
+        try:
+            pygame.mixer.init()
+        except pygame.error as e:
+            print(f"[audio] sound disabled: {e}")
+        pygame.joystick.init()
+        self.joysticks = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
+
+        flags = pygame.SCALED  # fixed game resolution, scaled to fit the window or screen
+        if settings["fullscreen"]:
+            flags |= pygame.FULLSCREEN
+        self.screen = pygame.display.set_mode(self.size, flags)
+        pygame.display.set_caption("Target Hunt")
+        pygame.mouse.set_visible(False)
+        self.clock = pygame.time.Clock()
+        self.rng = random.Random()
+
+        self.calibration = Calibration.load(CALIBRATION_PATH)
+        self.gun = PointerGun(self.calibration)
+
+        self.theme_names = list_themes()
+        name = theme_name or settings["theme"]
+        if name not in self.theme_names:
+            print(f"[theme] '{name}' not found, using '{self.theme_names[0]}'")
+            name = self.theme_names[0]
+        self.load_theme(name)
+
+        self.score = 0
+        self.high_score = 0
+        self.flash = 0.0
+        self.message = ""
+        self.running = True
+        self.go_to_menu()
+
+    # -- setup ---------------------------------------------------------------
+    def load_theme(self, name):
+        self.theme = Theme(name, self.size)
+        self.dog = Dog(self.theme, self.size)
+        self.font_big = self.theme.font(64)
+        self.font = self.theme.font(36)
+        self.font_small = self.theme.font(26)
+        self.targets = []
+
+    def next_theme(self):
+        i = (self.theme_names.index(self.theme.name) + 1) % len(self.theme_names)
+        self.load_theme(self.theme_names[i])
+        self.go_to_menu()
+
+    # -- state changes -------------------------------------------------------
+    def set_state(self, state):
+        self.state = state
+        self.state_time = 0.0
+
+    def go_to_menu(self):
+        w, h = self.size
+        self.buttons = [
+            Button("START", (w // 2, int(h * 0.42)), self.new_game),
+            Button("CALIBRATE", (w // 2, int(h * 0.42) + 72), self.start_calibration),
+            Button("THEME: " + self.theme.title, (w // 2, int(h * 0.42) + 144), self.next_theme),
+            Button("QUIT", (w // 2, int(h * 0.42) + 216), self.quit),
+        ]
+        self.targets = []
+        self.dog.reset()
+        self.set_state(MENU)
+
+    def quit(self):
+        self.running = False
+
+    def new_game(self):
+        self.score = 0
+        self.round = 0
+        self.start_round()
+
+    def start_round(self):
+        g = self.settings["gameplay"]
+        self.round += 1
+        self.wave = 0
+        self.results = []  # True/False per target this round
+        self.speed = min(g["base_speed"] + g["speed_increase_per_round"] * (self.round - 1), g["max_speed"])
+        self.hits_needed = min(g["hits_needed_start"] + (self.round - 1) // 2, g["hits_needed_max"],
+                               g["targets_per_wave"] * g["waves_per_round"])
+        self.targets = []
+        self.dog.start_intro()
+        self.theme.play("round_start")
+        self.set_state(INTRO)
+
+    def start_wave(self):
+        g = self.settings["gameplay"]
+        self.targets = [Target(self.theme, self.size, self.speed, self.rng) for _ in range(g["targets_per_wave"])]
+        self.shots = g["shots_per_wave"]
+        self.wave_timer = g["wave_time"]
+        self.escaping = False
+        self.theme.play("spawn")
+        self.set_state(WAVE)
+
+    def end_wave(self):
+        hits = [t for t in self.targets if t.state == Target.DOWN]
+        self.results.extend([True] * len(hits) + [False] * (len(self.targets) - len(hits)))
+        x = hits[-1].x if hits else self.size[0] / 2
+        self.dog.start_reaction(len(hits), x)
+        self.set_state(REACT)
+
+    def end_round(self):
+        g = self.settings["gameplay"]
+        hit_count = sum(self.results)
+        self.passed = hit_count >= self.hits_needed
+        if hit_count == len(self.results):
+            self.score += g["perfect_round_bonus"]
+            self.message = "PERFECT!  +%d" % g["perfect_round_bonus"]
+            self.theme.play("perfect")
+        elif self.passed:
+            self.message = "ROUND %d CLEAR" % self.round
+            self.theme.play("round_clear")
+        else:
+            self.message = "GAME OVER"
+            self.theme.play("game_over")
+        self.high_score = max(self.high_score, self.score)
+        self.set_state(ROUND_END)
+
+    def start_calibration(self):
+        self.cal_pairs = []
+        self.set_state(CALIBRATE)
+
+    # -- input ---------------------------------------------------------------
+    def handle_event(self, event):
+        if event.type == pygame.QUIT:
+            self.running = False
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                if self.state == MENU:
+                    self.running = False
+                else:
+                    self.go_to_menu()
+            elif event.key == pygame.K_F11:
+                pygame.display.toggle_fullscreen()
+            elif self.state == MENU and event.key == pygame.K_RETURN:
+                self.new_game()
+            elif self.state == MENU and event.key == pygame.K_c:
+                self.start_calibration()
+            elif self.state == MENU and event.key == pygame.K_t:
+                self.next_theme()
+            elif self.state == CALIBRATE and event.key == pygame.K_r:
+                self.calibration.__init__()  # back to no correction
+                self.calibration.save(CALIBRATION_PATH)
+                self.go_to_menu()
+        elif event.type == pygame.JOYDEVICEADDED:
+            self.joysticks.append(pygame.joystick.Joystick(event.device_index))
+        if self.gun.is_trigger(event):
+            self.on_trigger()
+
+    def on_trigger(self):
+        aim = self.gun.aim()
+        if self.state == CALIBRATE:
+            self.theme.play("shot")
+            w, h = self.size
+            fx, fy = CALIBRATION_POINTS[len(self.cal_pairs)]
+            self.cal_pairs.append((self.gun.raw_aim(), (fx * w, fy * h)))
+            if len(self.cal_pairs) == len(CALIBRATION_POINTS):
+                new = Calibration.from_points(self.cal_pairs)
+                self.calibration.__init__(**new.to_dict())
+                self.calibration.save(CALIBRATION_PATH)
+                self.go_to_menu()
+            return
+
+        if self.state == MENU:
+            self.theme.play("shot")
+            for b in self.buttons:
+                if b.rect.collidepoint(aim):
+                    b.action()
+                    break
+        elif self.state == INTRO:
+            self.dog.skip()
+        elif self.state == WAVE and self.shots > 0 and not self.escaping:
+            self.shots -= 1
+            self.fire_effects()
+            pad = self.settings["hit_padding"]
+            for target in reversed(self.targets):  # the one drawn on top is hit first
+                if target.contains(aim, pad):
+                    target.shoot()
+                    self.score += self.settings["gameplay"]["points_per_hit"]
+                    break
+        elif self.state == GAME_OVER and self.state_time > 1.0:
+            self.go_to_menu()
+
+    def fire_effects(self):
+        self.theme.play("shot")
+        if self.settings["shot_flash"]:
+            self.flash = 0.06
+
+    # -- update --------------------------------------------------------------
+    def update(self, dt):
+        self.state_time += dt
+        self.flash = max(0.0, self.flash - dt)
+        self.dog.update(dt)
+        for t in self.targets:
+            t.update(dt)
+
+        if self.state == INTRO and not self.dog.busy:
+            self.start_wave()
+        elif self.state == WAVE:
+            self.wave_timer -= dt
+            flying = [t for t in self.targets if t.state == Target.FLYING]
+            if flying and not self.escaping and (self.wave_timer <= 0 or self.shots == 0):
+                self.escaping = True
+                for t in flying:
+                    t.escape()
+                self.theme.play("flyaway")
+            if all(t.done for t in self.targets):
+                self.end_wave()
+        elif self.state == REACT and not self.dog.busy:
+            self.wave += 1
+            if self.wave >= self.settings["gameplay"]["waves_per_round"]:
+                self.end_round()
+            else:
+                self.start_wave()
+        elif self.state == ROUND_END and self.state_time > 2.5:
+            if self.passed:
+                self.start_round()
+            else:
+                self.set_state(GAME_OVER)
+
+    # -- drawing -------------------------------------------------------------
+    def text(self, msg, font, center, color=None, shadow=True):
+        color = color or self.theme.hud_color
+        if shadow:
+            s = font.render(msg, True, (0, 0, 0))
+            self.screen.blit(s, s.get_rect(center=(center[0] + 3, center[1] + 3)))
+        s = font.render(msg, True, color)
+        self.screen.blit(s, s.get_rect(center=center))
+
+    def draw(self):
+        w, h = self.size
+        th = self.theme
+        if th.background:
+            self.screen.blit(th.background, (0, 0))
+        else:
+            self.screen.fill(th.sky_color)
+        if self.state == WAVE and self.escaping and th.escape_tint:
+            tint = pygame.Surface(self.size, pygame.SRCALPHA)
+            tint.fill(th.escape_tint)
+            self.screen.blit(tint, (0, 0))
+
+        for t in self.targets:
+            t.draw(self.screen)
+        self.dog.draw(self.screen, front_layer=False)
+        if th.foreground:
+            self.screen.blit(th.foreground, (0, 0))
+        self.dog.draw(self.screen, front_layer=True)
+
+        if self.state == MENU:
+            self.draw_menu()
+        elif self.state == CALIBRATE:
+            self.draw_calibration()
+        else:
+            self.draw_hud()
+            if self.state == INTRO and self.state_time < 2.0:
+                self.text("ROUND %d" % self.round, self.font_big, (w // 2, h // 3))
+            elif self.state == WAVE and self.escaping and any(t.state == Target.ESCAPING for t in self.targets):
+                self.text("FLEW AWAY", self.font_big, (w // 2, h // 3))
+            elif self.state == ROUND_END:
+                self.text(self.message, self.font_big, (w // 2, h // 3), th.hud_accent)
+            elif self.state == GAME_OVER:
+                self.text("GAME OVER", self.font_big, (w // 2, h // 3), th.hud_accent)
+                self.text("Score %d   Best %d" % (self.score, self.high_score), self.font, (w // 2, h // 3 + 64))
+                if self.state_time > 1.0:
+                    self.text("Shoot to continue", self.font_small, (w // 2, h // 3 + 110))
+
+        if self.flash > 0:
+            self.screen.fill((70, 70, 70), special_flags=pygame.BLEND_ADD)
+        if self.settings["show_crosshair"] or self.state in (MENU, CALIBRATE):
+            self.draw_crosshair(self.gun.raw_aim() if self.state == CALIBRATE else self.gun.aim())
+        pygame.display.flip()
+
+    def draw_menu(self):
+        w, h = self.size
+        self.text("TARGET HUNT", self.font_big, (w // 2, int(h * 0.18)), self.theme.hud_accent)
+        self.text("Shoot a button  |  Enter start  C calibrate  T theme  Esc quit",
+                  self.font_small, (w // 2, int(h * 0.27)))
+        aim = self.gun.aim()
+        for b in self.buttons:
+            hover = b.rect.collidepoint(aim)
+            box = pygame.Surface(b.rect.size, pygame.SRCALPHA)
+            box.fill((0, 0, 0, 170 if hover else 110))
+            self.screen.blit(box, b.rect)
+            pygame.draw.rect(self.screen, self.theme.hud_accent if hover else self.theme.hud_color, b.rect, 3)
+            self.text(b.label, self.font, b.rect.center, shadow=False)
+        if self.high_score:
+            self.text("Best %d" % self.high_score, self.font_small, (w // 2, h - 40))
+
+    def draw_calibration(self):
+        w, h = self.size
+        shade = pygame.Surface(self.size, pygame.SRCALPHA)
+        shade.fill((0, 0, 0, 150))
+        self.screen.blit(shade, (0, 0))
+        done = len(self.cal_pairs)
+        self.text("CALIBRATION  %d / %d" % (done + 1, len(CALIBRATION_POINTS)), self.font, (w // 2, h // 2 - 120))
+        self.text("Aim carefully and shoot the centre of the target", self.font_small, (w // 2, h // 2 - 80))
+        self.text("Esc cancel   R reset to no correction", self.font_small, (w // 2, h // 2 + 90))
+        fx, fy = CALIBRATION_POINTS[done]
+        c = (int(fx * w), int(fy * h))
+        for r, col in ((34, (255, 255, 255)), (24, (220, 40, 40)), (14, (255, 255, 255)), (6, (220, 40, 40))):
+            pygame.draw.circle(self.screen, col, c, r)
+
+    def draw_hud(self):
+        w, h = self.size
+        g = self.settings["gameplay"]
+        bar = pygame.Rect(0, h - 64, w, 64)
+        panel = pygame.Surface(bar.size, pygame.SRCALPHA)
+        panel.fill((0, 0, 0, 140))
+        self.screen.blit(panel, bar)
+        cy = bar.centery
+        self.text("R%d" % self.round, self.font, (50, cy), self.theme.hud_accent)
+
+        # shots left
+        shots = self.shots if self.state == WAVE else g["shots_per_wave"]
+        for i in range(g["shots_per_wave"]):
+            r = pygame.Rect(100 + i * 22, cy - 14, 12, 28)
+            pygame.draw.rect(self.screen, self.theme.hud_accent if i < shots else (70, 70, 70), r, border_radius=4)
+
+        # hit tracker for the round
+        total = g["targets_per_wave"] * g["waves_per_round"]
+        x0 = w // 2 - total * 14
+        for i in range(total):
+            c = (x0 + i * 28 + 14, cy)
+            if i < len(self.results):
+                color = (255, 80, 80) if self.results[i] else (90, 90, 90)
+            else:
+                color = (235, 235, 235)
+            pygame.draw.circle(self.screen, color, c, 10)
+        if self.state != MENU:
+            mark_x = x0 + self.hits_needed * 28 - 1
+            pygame.draw.line(self.screen, self.theme.hud_accent, (mark_x, cy - 20), (mark_x, cy + 20), 3)
+        self.text("%06d" % self.score, self.font, (w - 100, cy))
+
+    def draw_crosshair(self, pos):
+        x, y = int(pos[0]), int(pos[1])
+        if self.theme.crosshair:
+            self.screen.blit(self.theme.crosshair, self.theme.crosshair.get_rect(center=(x, y)))
+            return
+        for color, width in (((0, 0, 0), 5), ((255, 255, 255), 2)):
+            pygame.draw.circle(self.screen, color, (x, y), 18, width)
+            pygame.draw.line(self.screen, color, (x - 28, y), (x - 8, y), width)
+            pygame.draw.line(self.screen, color, (x + 8, y), (x + 28, y), width)
+            pygame.draw.line(self.screen, color, (x, y - 28), (x, y - 8), width)
+            pygame.draw.line(self.screen, color, (x, y + 8), (x, y + 28), width)
+
+    # -- main loop -----------------------------------------------------------
+    def tick(self, dt, events):
+        for event in events:
+            self.handle_event(event)
+        self.update(min(dt, 0.05))
+        self.draw()
+
+    def run(self):
+        while self.running:
+            dt = self.clock.tick(self.settings["fps"]) / 1000.0
+            self.tick(dt, pygame.event.get())
+        pygame.quit()

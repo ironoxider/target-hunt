@@ -1,0 +1,53 @@
+"""Loads settings.json and fills in defaults for anything missing."""
+import copy
+import json
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SETTINGS_PATH = os.path.join(BASE_DIR, "settings.json")
+CALIBRATION_PATH = os.path.join(BASE_DIR, "calibration.json")
+THEMES_DIR = os.path.join(BASE_DIR, "themes")
+
+DEFAULTS = {
+    "theme": "default",
+    "fullscreen": False,
+    "screen_width": 960,
+    "screen_height": 720,
+    "fps": 60,
+    "show_crosshair": True,
+    "shot_flash": True,
+    "volume": 0.8,
+    "hit_padding": 10,  # extra pixels around a target that still count as a hit
+    "gameplay": {
+        "targets_per_wave": 2,
+        "waves_per_round": 5,
+        "shots_per_wave": 3,
+        "wave_time": 7.0,
+        "base_speed": 200,
+        "speed_increase_per_round": 25,
+        "max_speed": 520,
+        "points_per_hit": 500,
+        "perfect_round_bonus": 5000,
+        "hits_needed_start": 6,
+        "hits_needed_max": 9,
+    },
+}
+
+
+def deep_merge(base, override):
+    """Return a copy of base with override's values layered on top (dicts merge recursively)."""
+    result = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def load_settings(path=SETTINGS_PATH):
+    data = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    return deep_merge(DEFAULTS, data)

@@ -1,0 +1,29 @@
+{
+  "name": "Night Bats",
+  "extends": "default",
+  "background": "background.png",
+  "foreground": "foreground.png",
+  "hud_accent": [
+    180,
+    140,
+    255
+  ],
+  "escape_tint": [
+    120,
+    40,
+    160,
+    70
+  ],
+  "target": {
+    "sheet": "target.png",
+    "scale": 1.5
+  },
+  "dog": {
+    "sheet": "dog.png"
+  },
+  "sounds": {
+    "shot": "sounds/shot.wav",
+    "spawn": "sounds/spawn.wav",
+    "round_start": "sounds/round_start.wav"
+  }
+}
