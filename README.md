@@ -5,12 +5,42 @@ sound effects are all loaded from a theme folder, so you can reskin the game wit
 
 ## Run it
 
-```bash
-pip install -r requirements.txt
-python main.py
-```
+**Easiest: double-click the launcher.**
 
-Options: `--theme night`, `--fullscreen`, `--windowed`, `--no-crosshair`, `--list-themes`.
+| System | Double-click | Notes |
+|---|---|---|
+| Windows | `Play.bat` | If Windows says it "protected your PC", click **More info**, then **Run anyway**. |
+| Mac | `Play.command` | The first time, right-click it and choose **Open** (macOS blocks downloaded scripts otherwise). |
+| Linux / Chromebook | `play.sh` (or run `./play.sh` in a terminal) | |
+
+The first run takes a minute: it creates a private Python environment in a hidden `.venv` folder
+inside the game folder and installs pygame into it. That needs internet once. After that it
+starts straight away, offline. Nothing is installed anywhere else on the computer.
+
+The computer needs **Python 3.8 or newer** ([python.org/downloads](https://www.python.org/downloads/)).
+On Windows, tick **"Add python.exe to PATH"** in the installer. If setup ever goes wrong, delete
+the `.venv` folder and run the launcher again.
+
+Command-line options work with the launchers too: `play.sh --theme night`, `--fullscreen`,
+`--windowed`, `--no-crosshair`, `--list-themes`.
+
+**Manual way:** `pip install -r requirements.txt`, then `python main.py`.
+
+## Make a standalone app (no Python needed to play)
+
+To give the game to computers without Python, build a standalone version. Python is only
+needed on the computer that does the building.
+
+1. On a computer of the **same type** you're building for (build on Windows for Windows, on a
+   Mac for Macs), double-click `Build-App.bat` (Windows) or `Build-App.command` (Mac), or run
+   `python tools/build_app.py`. It takes a few minutes and needs internet.
+2. The game is in `dist/TargetHunt/`, and `dist/TargetHunt-<system>.zip` is ready to share.
+   Players unzip it and run `TargetHunt.exe` (Windows) or `TargetHunt.app` (Mac).
+
+The `themes/` folder and `settings.json` sit beside the app as normal files, so the built game
+can still be reskinned and tuned without rebuilding. Because the app isn't signed, Windows and
+macOS show a warning the first time; use the same steps as for the launchers above. On school
+computers, IT may need to allow it.
 
 ## Controls
 
@@ -32,6 +62,8 @@ round, which is faster. Hit them all for a perfect-round bonus. Every number her
 ## Project layout
 
 ```
+Play.bat, Play.command, play.sh       launchers that set up pygame on first run
+Build-App.bat, Build-App.command      build a standalone app (runs tools/build_app.py)
 main.py          start-up and command-line options
 game.py          game states (menu, calibrate, intro, wave, dog reaction, round end), HUD, main loop
 entities.py      Target and Dog behaviour
@@ -40,6 +72,7 @@ gun_input.py     the input layer and calibration
 settings.py      reads settings.json
 settings.json    screen size, crosshair, gameplay numbers
 themes/          one folder per theme (see THEMES.md)
+tools/build_app.py     standalone build with PyInstaller
 tools/make_themes.py   draws and synthesizes the placeholder 'default' and 'night' themes
 ```
 

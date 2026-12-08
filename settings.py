@@ -2,8 +2,17 @@
 import copy
 import json
 import os
+import sys
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# The folder holding settings.json and themes/. In a PyInstaller build that's the folder with
+# the executable, so themes stay editable files rather than being sealed inside the app.
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    marker = ".app" + os.sep + "Contents" + os.sep + "MacOS"
+    if BASE_DIR.endswith(marker):  # macOS app bundle: use the folder the .app sits in
+        BASE_DIR = os.path.dirname(BASE_DIR[: -len(os.sep + "Contents" + os.sep + "MacOS")])
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(BASE_DIR, "settings.json")
 CALIBRATION_PATH = os.path.join(BASE_DIR, "calibration.json")
 THEMES_DIR = os.path.join(BASE_DIR, "themes")
