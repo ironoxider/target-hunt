@@ -8,6 +8,8 @@
   "shot_flash": true,
   "volume": 0.8,
   "hit_padding": 10,
+  "popups_enabled": true,
+  "secrets_enabled": true,
   "gameplay": {
     "targets_per_wave": 2,
     "waves_per_round": 5,

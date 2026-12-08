@@ -4,6 +4,7 @@ import random
 import pygame
 
 from entities import Dog, Target
+from extras import PopupPlayer, SecretWatcher, open_link
 from gun_input import Calibration, PointerGun
 from settings import CALIBRATION_PATH
 from theme import Theme, list_themes
@@ -56,6 +57,7 @@ class Game:
         self.score = 0
         self.high_score = 0
         self.flash = 0.0
+        self.paused = False  # set after a secret opens a web page
         self.message = ""
         self.running = True
         self.go_to_menu()
@@ -64,6 +66,8 @@ class Game:
     def load_theme(self, name):
         self.theme = Theme(name, self.size)
         self.dog = Dog(self.theme, self.size)
+        self.popups = PopupPlayer(self.theme, self.size, self.settings["popups_enabled"], self.rng)
+        self.secrets = SecretWatcher(self.theme, self.settings["secrets_enabled"])
         self.font_big = self.theme.font(64)
         self.font = self.theme.font(36)
         self.font_small = self.theme.font(26)
@@ -110,6 +114,7 @@ class Game:
         self.targets = []
         self.dog.start_intro()
         self.theme.play("round_start")
+        self.popups.event("round_start")
         self.set_state(INTRO)
 
     def start_wave(self):
@@ -126,6 +131,11 @@ class Game:
         self.results.extend([True] * len(hits) + [False] * (len(self.targets) - len(hits)))
         x = hits[-1].x if hits else self.size[0] / 2
         self.dog.start_reaction(len(hits), x)
+        if len(hits) >= 2:
+            self.popups.event("double_hit")
+        elif not hits:
+            self.popups.event("miss")
+            self.popups.event("dog_laugh")
         self.set_state(REACT)
 
     def end_round(self):
@@ -136,12 +146,14 @@ class Game:
             self.score += g["perfect_round_bonus"]
             self.message = "PERFECT!  +%d" % g["perfect_round_bonus"]
             self.theme.play("perfect")
+            self.popups.event("perfect_round")
         elif self.passed:
             self.message = "ROUND %d CLEAR" % self.round
             self.theme.play("round_clear")
         else:
             self.message = "GAME OVER"
             self.theme.play("game_over")
+            self.popups.event("game_over")
         self.high_score = max(self.high_score, self.score)
         self.set_state(ROUND_END)
 
@@ -153,7 +165,16 @@ class Game:
     def handle_event(self, event):
         if event.type == pygame.QUIT:
             self.running = False
-        elif event.type == pygame.KEYDOWN:
+            return
+        if self.paused:
+            if self.gun.is_trigger(event) or event.type == pygame.KEYDOWN:
+                self.paused = False  # this shot or key only resumes the game
+            return
+        if event.type == pygame.KEYDOWN and self.state != CALIBRATE:
+            secret = self.secrets.on_key(event)
+            if secret:
+                self.trigger_secret(secret)
+        if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 if self.state == MENU:
                     self.running = False
@@ -190,6 +211,12 @@ class Game:
                 self.go_to_menu()
             return
 
+        if self.state in (MENU, WAVE, INTRO, REACT) and not (self.state == WAVE and (self.shots == 0 or self.escaping)):
+            # Every real shot is checked for secrets (out-of-ammo clicks in a wave don't count).
+            secret = self.secrets.on_shot(aim, self.dog.hit_rect(), self.dog.laughing)
+            if secret:
+                self.trigger_secret(secret)
+
         if self.state == MENU:
             self.theme.play("shot")
             for b in self.buttons:
@@ -198,6 +225,8 @@ class Game:
                     break
         elif self.state == INTRO:
             self.dog.skip()
+        elif self.state == REACT:
+            self.fire_effects()
         elif self.state == WAVE and self.shots > 0 and not self.escaping:
             self.shots -= 1
             self.fire_effects()
@@ -206,9 +235,21 @@ class Game:
                 if target.contains(aim, pad):
                     target.shoot()
                     self.score += self.settings["gameplay"]["points_per_hit"]
+                    self.popups.event("hit")
                     break
         elif self.state == GAME_OVER and self.state_time > 1.0:
             self.go_to_menu()
+
+    def trigger_secret(self, secret):
+        """Show the secret's picture and sound (if any), then open its link (if any)."""
+        def open_url():
+            if secret.url:
+                self.paused = True
+                open_link(secret.url)
+        if secret.popup:
+            self.popups.show(secret.popup, on_done=open_url)
+        else:
+            open_url()
 
     def fire_effects(self):
         self.theme.play("shot")
@@ -217,6 +258,9 @@ class Game:
 
     # -- update --------------------------------------------------------------
     def update(self, dt):
+        if self.paused:
+            return
+        self.popups.update(dt)
         self.state_time += dt
         self.flash = max(0.0, self.flash - dt)
         self.dog.update(dt)
@@ -293,6 +337,17 @@ class Game:
                 if self.state_time > 1.0:
                     self.text("Shoot to continue", self.font_small, (w // 2, h // 3 + 110))
 
+        self.popups.draw(self.screen)
+        if self.paused:
+            shade = pygame.Surface(self.size, pygame.SRCALPHA)
+            shade.fill((0, 0, 0, 170))
+            self.screen.blit(shade, (0, 0))
+            panel = pygame.Rect(0, 0, 520, 150)
+            panel.center = (w // 2, h // 2)
+            pygame.draw.rect(self.screen, (20, 20, 30), panel, border_radius=16)
+            pygame.draw.rect(self.screen, th.hud_accent, panel, 4, border_radius=16)
+            self.text("PAUSED", self.font_big, (w // 2, h // 2 - 30), th.hud_accent)
+            self.text("Shoot or press a key to carry on", self.font_small, (w // 2, h // 2 + 30))
         if self.flash > 0:
             self.screen.fill((70, 70, 70), special_flags=pygame.BLEND_ADD)
         if self.settings["show_crosshair"] or self.state in (MENU, CALIBRATE):

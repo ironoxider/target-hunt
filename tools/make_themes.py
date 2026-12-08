@@ -102,6 +102,17 @@ def default_sounds(folder):
     write_wav(os.path.join(s, "sniff.wav"), noise(0.08, 0.3, 10, 0.9) + silence(0.08) + noise(0.08, 0.3, 10, 0.9))
 
 
+def extra_sounds(folder):
+    """Placeholder sounds for the Toasty pop-up and the secrets. Replace them with your own recordings."""
+    s = os.path.join(folder, "sounds")
+    # a cheeky two-part "voice-like" slide, low then squeaky high
+    write_wav(os.path.join(s, "toasty.wav"),
+              sweep(220, 260, 0.16, "saw", 0.3) + silence(0.03) + sweep(520, 980, 0.32, "triangle", 0.4))
+    # a short "gotcha" jingle
+    write_wav(os.path.join(s, "gotcha.wav"),
+              notes([(392, 0.1), (523, 0.1), (659, 0.1), (0, 0.05), (523, 0.08), (659, 0.08), (784, 0.35)], "square", 0.25))
+
+
 def night_sounds(folder):
     s = os.path.join(folder, "sounds")
     write_wav(os.path.join(s, "shot.wav"), sweep(1600, 180, 0.22, "square", 0.28))  # "pew"
@@ -315,6 +326,73 @@ def make_dog_sheet(path, kind, fur=(205, 160, 100), ear=(130, 85, 50)):
     pygame.image.save(sheet, path)
 
 
+def make_toasty_popup(path):
+    """An original cartoon slice of toast with a speech bubble, for the corner pop-up."""
+    size = 240
+    s = pygame.Surface((size, size), pygame.SRCALPHA)
+    crust, bread, dark = (170, 105, 45), (235, 190, 120), (60, 35, 20)
+    # the slice: rounded top "loaf" shape
+    pygame.draw.rect(s, crust, (40, 100, 150, 140), border_radius=18)
+    pygame.draw.circle(s, crust, (70, 105), 38)
+    pygame.draw.circle(s, crust, (160, 105), 38)
+    pygame.draw.rect(s, bread, (52, 112, 126, 128), border_radius=12)
+    pygame.draw.circle(s, bread, (72, 108), 28)
+    pygame.draw.circle(s, bread, (158, 108), 28)
+    # toasted marks
+    for x in (80, 115, 150):
+        pygame.draw.line(s, (205, 150, 80), (x - 10, 200), (x + 10, 180), 6)
+    # face
+    for ex in (92, 138):
+        pygame.draw.circle(s, (255, 255, 255), (ex, 140), 13)
+        pygame.draw.circle(s, dark, (ex + 3, 142), 6)
+    pygame.draw.arc(s, dark, (92, 150, 46, 34), math.pi * 1.05, math.pi * 1.95, 5)
+    pygame.draw.circle(s, (240, 140, 120), (80, 165), 7)
+    pygame.draw.circle(s, (240, 140, 120), (150, 165), 7)
+    # speech bubble
+    pygame.draw.ellipse(s, (255, 255, 255), (60, 4, 176, 66))
+    pygame.draw.polygon(s, (255, 255, 255), [(120, 60), (150, 62), (118, 92)])
+    pygame.draw.ellipse(s, (20, 20, 20), (60, 4, 176, 66), 3)
+    font = pygame.font.Font(None, 44)
+    text = font.render("Toasty!", True, (200, 60, 30))
+    s.blit(text, text.get_rect(center=(148, 37)))
+    pygame.image.save(s, path)
+
+
+def make_gotcha_popup(path):
+    """An original 'GOTCHA!' sign, shown before a secret opens its link."""
+    w, h = 420, 220
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    pygame.draw.rect(s, (30, 20, 60), (0, 0, w, h), border_radius=24)
+    pygame.draw.rect(s, (255, 210, 60), (0, 0, w, h), 8, border_radius=24)
+    rng = random.Random(9)
+    for _ in range(30):
+        x, y = rng.randrange(20, w - 20), rng.randrange(20, h - 20)
+        pygame.draw.circle(s, rng.choice(((255, 120, 200), (120, 220, 255), (255, 255, 140))), (x, y), rng.randint(2, 4))
+    big = pygame.font.Font(None, 110)
+    small = pygame.font.Font(None, 38)
+    for dx, dy, col in ((4, 4, (0, 0, 0)), (0, 0, (255, 210, 60))):
+        t = big.render("GOTCHA!", True, col)
+        s.blit(t, t.get_rect(center=(w // 2 + dx, 95 + dy)))
+    t = small.render("You found a secret", True, (255, 255, 255))
+    s.blit(t, t.get_rect(center=(w // 2, 165)))
+    for x, y in ((48, 60), (370, 160)):  # music notes
+        pygame.draw.circle(s, (255, 255, 255), (x, y), 10)
+        pygame.draw.line(s, (255, 255, 255), (x + 9, y), (x + 9, y - 36), 4)
+        pygame.draw.line(s, (255, 255, 255), (x + 9, y - 36), (x + 24, y - 28), 4)
+    pygame.image.save(s, path)
+
+
+RICKROLL_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+
+def secret(name, trigger, **extra):
+    spec = {"name": name, "trigger": trigger}
+    spec.update(extra)
+    spec.update({"image": "popups/gotcha.png", "sound": "sounds/gotcha.wav", "corner": "center",
+                 "duration": 1.3, "url": RICKROLL_URL})
+    return spec
+
+
 def build_default():
     folder = os.path.join(THEMES, "default")
     os.makedirs(folder, exist_ok=True)
@@ -323,6 +401,10 @@ def build_default():
     make_target_sheet(os.path.join(folder, "target.png"), "bird")
     make_dog_sheet(os.path.join(folder, "dog.png"), "bird")
     default_sounds(folder)
+    extra_sounds(folder)
+    os.makedirs(os.path.join(folder, "popups"), exist_ok=True)
+    make_toasty_popup(os.path.join(folder, "popups", "toasty.png"))
+    make_gotcha_popup(os.path.join(folder, "popups", "gotcha.png"))
     theme = {
         "name": "Meadow",
         "background": "background.png",
@@ -341,6 +423,16 @@ def build_default():
             "animations": {"walk": [0, 1, 2, 3], "sniff": [4, 5], "jump": [6],
                            "hold_one": [7], "hold_two": [8], "laugh": [9, 10]},
         },
+        "sky_object_rect": [736, 46, 128, 128],
+        "popups": [
+            {"name": "toasty", "image": "popups/toasty.png", "sound": "sounds/toasty.wav",
+             "corner": "bottom_right", "duration": 0.9, "events": ["hit"], "chance": 0.05, "cooldown": 20},
+        ],
+        "secrets": [
+            secret("shoot the laughing dog", "shoot_dog", only_when_laughing=True),
+            secret("shoot the sun 3 times", "shoot_area", area="sky_object", shots=3),
+            secret("key code", "key_code", keys=["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"]),
+        ],
         "sounds": {k: f"sounds/{k}.wav" for k in (
             "shot", "hit", "fall", "land", "flyaway", "spawn", "round_start", "round_clear",
             "perfect", "game_over", "dog_happy", "laugh", "bark", "sniff")},
@@ -364,6 +456,7 @@ def build_night():
         "background": "background.png",
         "foreground": "foreground.png",
         "hud_accent": [180, 140, 255],
+        "sky_object_rect": [720, 60, 120, 120],
         "escape_tint": [120, 40, 160, 70],
         "target": {"sheet": "target.png", "scale": 1.5},
         "dog": {"sheet": "dog.png"},

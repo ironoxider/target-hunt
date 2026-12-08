@@ -52,6 +52,20 @@ computers, IT may need to allow it.
 | Back / quit | Esc |
 | Toggle fullscreen | F11 |
 
+## Pop-ups and secrets (spoilers!)
+
+- Now and then a hit makes a **Toasty** pop-up slide in from the bottom-right corner.
+- Three secrets show a "GOTCHA!" sign and then open a surprise video in the web browser:
+  - shoot the dog while it's laughing at you
+  - shoot the sun (or the moon in the night theme) 3 times in a row
+  - type ↑ ↑ ↓ ↓ ← → ← → B A on any screen
+
+  The game minimises and pauses while the page is open; shoot or press a key to carry on.
+
+All the pictures, sounds, chances, triggers and links are set in each theme's `theme.json`
+(see THEMES.md). To switch them off, set `"popups_enabled": false` or
+`"secrets_enabled": false` in `settings.json`.
+
 ## How a game works
 
 Each round has 5 waves of 2 targets. You get 3 shots per wave. Targets fly away when you run
@@ -66,6 +80,7 @@ Play.bat, Play.command, play.sh       launchers that set up pygame on first run
 Build-App.bat, Build-App.command      build a standalone app (runs tools/build_app.py)
 main.py          start-up and command-line options
 game.py          game states (menu, calibrate, intro, wave, dog reaction, round end), HUD, main loop
+extras.py        pop-ups and secret actions
 entities.py      Target and Dog behaviour
 theme.py         loads theme.json, sprite sheets and sounds
 gun_input.py     the input layer and calibration

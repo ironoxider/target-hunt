@@ -67,6 +67,78 @@ put the head and raised arms at the top of the frame.
 | `sniff`, `bark` | Dog intro |
 | `dog_happy`, `laugh` | Dog pops up with a catch, or with nothing |
 
+## Pop-ups (the "Toasty" effect)
+
+A pop-up is a picture that slides in from a corner, with a sound, when something happens in
+the game. List as many as you like under `popups`:
+
+```json
+"popups": [
+  { "name": "toasty", "image": "popups/toasty.png", "sound": "sounds/toasty.wav",
+    "corner": "bottom_right", "duration": 0.9,
+    "events": ["hit"], "chance": 0.05, "cooldown": 20 }
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Any label |
+| `image` | PNG with a transparent background. It shows at its own size; use `scale` to resize it. Leave it out for a sound-only pop-up. |
+| `sound` | `.wav` or `.ogg` to play. Leave it out for a silent pop-up. |
+| `corner` | `bottom_right`, `bottom_left`, `top_right`, `top_left`, or `center` (grows from the middle) |
+| `duration` | Seconds it stays fully in view |
+| `volume` | 0.0 to 1.0 |
+| `events` | Which moments can trigger it (list below) |
+| `chance` | 0.05 = a 1 in 20 chance each time. Use 1.0 while testing. |
+| `cooldown` | Seconds before it can appear again |
+
+Events: `hit` (each target hit), `double_hit` (every target in a wave hit), `miss` (a wave
+with no hits), `dog_laugh`, `perfect_round`, `round_start`, `game_over`.
+
+**Tip:** a photo of a person cut out with a transparent background, plus a short recording
+of them saying a catchphrase, makes the best pop-up. Get their permission first.
+
+## Secrets
+
+Secrets are hidden actions. Each one can show a picture, play a sound, and open a web page
+(after the picture has gone). The game minimises itself and pauses when a page opens;
+shooting or pressing a key carries on.
+
+```json
+"sky_object_rect": [736, 46, 128, 128],
+"secrets": [
+  { "name": "shoot the laughing dog", "trigger": "shoot_dog", "only_when_laughing": true,
+    "image": "popups/gotcha.png", "sound": "sounds/gotcha.wav", "corner": "center",
+    "duration": 1.3, "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+  { "name": "shoot the sun 3 times", "trigger": "shoot_area", "area": "sky_object", "shots": 3, "...": "..." },
+  { "name": "key code", "trigger": "key_code",
+    "keys": ["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"], "...": "..." }
+]
+```
+
+| Trigger | Extra keys | Fires when |
+|---|---|---|
+| `shoot_dog` | `only_when_laughing` (default `true`) | The visible part of the dog is shot |
+| `shoot_area` | `area`: `[x, y, width, height]`, or `"sky_object"` to use the theme's `sky_object_rect`; `shots` (default 3) | That many shots in a row land inside the area. A shot elsewhere resets the count. |
+| `key_code` | `keys`: key names as pygame calls them (`up`, `a`, `space`, `return`, `1`...) | The keys are typed in order, on any screen except calibration |
+
+A secret also takes all the pop-up keys (`image`, `sound`, `corner`, `duration`, `scale`,
+`volume`), plus `url` for a page to open. Every part is optional: a secret could just play a
+sound, or just open a link.
+
+Because `sky_object_rect` is a separate key, a theme that `extends` another can move the
+sun/moon target without copying the whole `secrets` list (the night theme does this for its
+moon). Note that a list such as `secrets` or `popups` is replaced as a whole, not merged, when
+a theme sets its own.
+
+To turn pop-ups or secrets off without editing themes (for example in class), set
+`"popups_enabled": false` or `"secrets_enabled": false` in `settings.json`.
+
+**Copyright:** the GitHub repository is public. Linking to a video is fine, but don't commit
+songs, clips or pictures you don't have the rights to. For personal-only files, keep them in
+a theme folder named with a `private-` prefix (for example `themes/private-mine/`); `.gitignore`
+keeps those folders off GitHub.
+
 ## Tips
 
 - Free tools: Piskel or Aseprite for pixel-art sprite sheets, GIMP or Krita for backgrounds,

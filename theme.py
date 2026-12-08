@@ -162,6 +162,25 @@ class Theme:
             spec.get("scale", 1.0),
         )
 
+    def load_image(self, rel, scale=1.0):
+        """A theme image at its own size (optionally scaled), or None if missing."""
+        img = self._image(rel)
+        if img and scale != 1.0:
+            size = (round(img.get_width() * scale), round(img.get_height() * scale))
+            img = pygame.transform.smoothscale(img, size)
+        return img
+
+    def load_sound(self, rel):
+        """A theme sound, or None if missing or audio is off."""
+        path = self.find(rel)
+        if not path or not pygame.mixer.get_init():
+            return None
+        try:
+            return pygame.mixer.Sound(path)
+        except pygame.error as e:
+            print(f"[theme] could not load sound {path}: {e}")
+            return None
+
     # -- sound -------------------------------------------------------------
     def play(self, key, volume=1.0):
         """Play a sound by its key in theme.json. Silently does nothing if the theme has none."""

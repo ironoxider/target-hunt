@@ -209,6 +209,20 @@ class Dog:
             if self.bottom - self.h > self.theme.ground_y:
                 self._next()
 
+    @property
+    def laughing(self):
+        return self.anim == "laugh" and self.state in (Dog.RISE, Dog.SHOW, Dog.SINK)
+
+    def hit_rect(self):
+        """The part of the dog that can be seen (and shot), or None."""
+        if self.state == Dog.IDLE:
+            return None
+        rect = pygame.Rect((0, 0), self.sheet.size)
+        rect.midbottom = (round(self.x), round(self.bottom))
+        if not self.in_front:  # hidden below the grass line
+            rect = rect.clip(pygame.Rect(0, 0, self.screen_w, self.theme.ground_y))
+        return rect if rect.height > 0 else None
+
     def draw(self, surf, front_layer):
         if self.state == Dog.IDLE or self.in_front != front_layer:
             return

@@ -4,3 +4,4 @@ calibration.json
 build/
 dist/
 *.spec
+themes/private-*/

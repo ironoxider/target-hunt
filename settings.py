@@ -27,6 +27,8 @@ DEFAULTS = {
     "shot_flash": True,
     "volume": 0.8,
     "hit_padding": 10,  # extra pixels around a target that still count as a hit
+    "popups_enabled": True,  # random pop-ups such as Toasty (theme.json "popups")
+    "secrets_enabled": True,  # secret actions such as the rick roll (theme.json "secrets")
     "gameplay": {
         "targets_per_wave": 2,
         "waves_per_round": 5,
