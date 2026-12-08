@@ -28,9 +28,11 @@ def list_themes():
 
 
 class SpriteSheet:
-    """Cuts a sheet into equal frames (left to right, top to bottom) and groups them into animations.
+    """A set of named animations, each a list of frames.
 
-    Frames are drawn facing right; flipped copies are made for moving left.
+    Frames come either from one sheet image cut into equal frames (left to right, top to
+    bottom), or from separate image files (see Theme._sheet). Frames are drawn facing right;
+    flipped copies are made for moving left.
     """
 
     def __init__(self, image, frame_w, frame_h, animations, fps=10, scale=1.0):
@@ -39,23 +41,33 @@ class SpriteSheet:
         frames = []
         for r in range(rows):
             for c in range(cols):
-                frame = image.subsurface((c * frame_w, r * frame_h, frame_w, frame_h)).copy()
-                if scale != 1.0:
-                    size = (round(frame_w * scale), round(frame_h * scale))
-                    frame = pygame.transform.scale(frame, size)
-                frames.append(frame)
-        self.fps = fps
-        self.size = frames[0].get_size()
-        self.anims = {}
-        self.flipped = {}
+                frames.append(image.subsurface((c * frame_w, r * frame_h, frame_w, frame_h)).copy())
+        anims = {}
         for name, indices in animations.items():
             picked = [frames[i] for i in indices if 0 <= i < len(frames)]
             if picked:
-                self.anims[name] = picked
-                self.flipped[name] = [pygame.transform.flip(f, True, False) for f in picked]
-        if not self.anims:
-            self.anims["default"] = frames
-            self.flipped["default"] = [pygame.transform.flip(f, True, False) for f in frames]
+                anims[name] = picked
+        self._setup(anims or {"default": frames}, fps, scale)
+
+    @classmethod
+    def from_images(cls, anims, fps=10, scale=1.0):
+        """anims: animation name -> list of Surfaces. All frames are sized to match the first."""
+        sheet = cls.__new__(cls)
+        sheet._setup(anims, fps, scale)
+        return sheet
+
+    def _setup(self, anims, fps, scale):
+        first = next(iter(anims.values()))[0]
+        base = first.get_size()
+        size = (max(1, round(base[0] * scale)), max(1, round(base[1] * scale)))
+        self.fps = fps
+        self.size = size
+        self.anims = {}
+        self.flipped = {}
+        for name, frames in anims.items():
+            frames = [f if f.get_size() == size else pygame.transform.scale(f, size) for f in frames]
+            self.anims[name] = frames
+            self.flipped[name] = [pygame.transform.flip(f, True, False) for f in frames]
 
     def has(self, anim):
         return anim in self.anims
@@ -87,6 +99,11 @@ class Theme:
             current = chain[-1][2].get("extends")
         for _, folder, d in reversed(chain):  # parent first, child overrides
             data = deep_merge(data, d)
+            for key in ("target", "dog"):
+                # Separate frame files replace a parent's sprite sheet completely, rather
+                # than mixing with its frame numbers.
+                if isinstance(d.get(key), dict) and "frames" in d[key]:
+                    data[key] = d[key]
         self.dirs = [folder for _, folder, _ in chain]
         self.data = data
         self.title = data.get("name", name)
@@ -145,6 +162,10 @@ class Theme:
         return img
 
     def _sheet(self, spec, label):
+        if "frames" in spec:
+            sheet = self._frames_from_files(spec, label)
+            if sheet:
+                return sheet
         path = self.find(spec.get("sheet"))
         if not path:
             # Placeholder so a half-finished theme still runs.
@@ -161,6 +182,28 @@ class Theme:
             spec.get("fps", 10),
             spec.get("scale", 1.0),
         )
+
+    def _frames_from_files(self, spec, label):
+        """Build animations from separate image files.
+
+        "frames" is either a list of files (used for flying/walking), or a dict of
+        animation name -> list of files.
+        """
+        frames = spec["frames"]
+        if isinstance(frames, list):
+            frames = {"fly" if label == "target" else "walk": frames}
+        anims = {}
+        for name, files in frames.items():
+            if isinstance(files, str):
+                files = [files]
+            loaded = [self._image(f) for f in files]
+            loaded = [img for img in loaded if img]
+            if loaded:
+                anims[name] = loaded
+        if not anims:
+            print(f"[theme] no {label} frame images found")
+            return None
+        return SpriteSheet.from_images(anims, spec.get("fps", 10), spec.get("scale", 1.0))
 
     def load_image(self, rel, scale=1.0):
         """A theme image at its own size (optionally scaled), or None if missing."""

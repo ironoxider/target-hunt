@@ -38,7 +38,8 @@ keeps default's frame sizes and animations.
 
 ## Sprite sheets
 
-A sheet is one image cut into equal frames, read left to right then top to bottom, numbered
+There are two ways to supply animation frames: one **sprite sheet** image, or **separate picture
+files** (below). A sheet is one image cut into equal frames, read left to right then top to bottom, numbered
 from 0. `frame_w` and `frame_h` give the frame size, `scale` resizes them, `fps` sets the
 animation speed, and `animations` lists which frame numbers make up each animation.
 
@@ -51,6 +52,34 @@ transparent background.
 **Dog animations:** `walk`, `sniff`, `jump`, `hold_one` (holding up one target),
 `hold_two` (two), `laugh`. Only the top part of the pop-up frames shows above the grass, so
 put the head and raised arms at the top of the frame.
+
+### Separate picture files (no sprite sheet)
+
+Instead of one sheet, you can give one picture file per frame with `frames`:
+
+```json
+"target": { "frames": ["bird1.png", "bird2.png"], "fps": 8 }
+```
+
+A plain list is the flying animation (for the dog, the walking one). To set other animations
+too, name them:
+
+```json
+"target": {
+  "frames": {
+    "fly":  ["bird1.png", "bird2.png", "bird3.png", "bird2.png"],
+    "hit":  ["bird_hit.png"],
+    "fall": ["bird_fall.png"]
+  },
+  "fps": 8,
+  "scale": 1.5
+}
+```
+
+- All frames are resized to match the first one, so draw them the same size.
+- Animations you leave out use the flying frames (the dog's walking frames).
+- `frames` replaces the sprite sheet of the theme you `extend` completely, including its
+  `scale` (which starts again at 1.0), so the two are never mixed.
 
 ## Sounds
 

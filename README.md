@@ -21,6 +21,12 @@ The computer needs **Python 3.8 or newer** ([python.org/downloads](https://www.p
 On Windows, tick **"Add python.exe to PATH"** in the installer. If setup ever goes wrong, delete
 the `.venv` folder and run the launcher again.
 
+**Chromebooks:** turn on Linux in ChromeOS Settings (Developers → Linux development
+environment), then move the game folder into **Linux files** in the Files app. Open the
+**Terminal** app and run `cd target-hunt` followed by `./play.sh`; double-clicking it in the
+Files app doesn't work. On the first run it asks to install one system package
+(`python3-venv`). Answer Y, and it carries on to install pygame and start the game.
+
 Command-line options work with the launchers too: `play.sh --theme night`, `--fullscreen`,
 `--windowed`, `--no-crosshair`, `--list-themes`.
 

@@ -17,11 +17,24 @@ if [ ! -f .venv/installed.txt ]; then
     fi
     echo "First run: setting up the game. This takes a minute..."
     if [ ! -x .venv/bin/python ]; then
-        if ! "$PY" -m venv .venv; then
-            echo "Could not create a Python environment."
-            echo "On Debian/Ubuntu/Chromebook Linux, run:  sudo apt install python3-venv"
+        if ! "$PY" -m venv .venv >/dev/null 2>&1; then
             rm -rf .venv
-            read -r -p "Press Enter to close." _; exit 1
+            # Debian, Ubuntu and Chromebook Linux leave out Python's "venv" part by default.
+            if command -v apt-get >/dev/null 2>&1; then
+                echo
+                echo "Python needs one extra system package (python3-venv) to set up the game."
+                read -r -p "Install it now? You may be asked for your password. [Y/n] " answer
+                case "$answer" in
+                    [Nn]*) ;;
+                    *) sudo apt-get update && sudo apt-get install -y python3-venv ;;
+                esac
+            fi
+            if ! "$PY" -m venv .venv; then
+                rm -rf .venv
+                echo "Could not create a Python environment."
+                echo "On Debian/Ubuntu/Chromebook Linux, run:  sudo apt install python3-venv"
+                read -r -p "Press Enter to close." _; exit 1
+            fi
         fi
     fi
     .venv/bin/python -m pip install --upgrade pip >/dev/null
