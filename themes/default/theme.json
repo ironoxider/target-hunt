@@ -160,6 +160,8 @@
     "dog_happy": "sounds/dog_happy.wav",
     "laugh": "sounds/laugh.wav",
     "bark": "sounds/bark.wav",
-    "sniff": "sounds/sniff.wav"
+    "sniff": "sounds/sniff.wav",
+    "reload": "sounds/reload.wav",
+    "empty": "sounds/empty.wav"
   }
 }

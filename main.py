@@ -17,6 +17,8 @@ def main():
     parser.add_argument("--fullscreen", action="store_true", help="run full screen")
     parser.add_argument("--windowed", action="store_true", help="run in a window")
     parser.add_argument("--no-crosshair", action="store_true", help="hide the crosshair (for real light guns)")
+    parser.add_argument("--no-reload", action="store_true", help="classic 3 shots per wave, no reloading")
+    parser.add_argument("--reload", action="store_true", help="magazine and reloading (overrides settings.json)")
     parser.add_argument("--list-themes", action="store_true", help="print available themes and exit")
     args = parser.parse_args()
 
@@ -31,6 +33,10 @@ def main():
         settings["fullscreen"] = False
     if args.no_crosshair:
         settings["show_crosshair"] = False
+    if args.no_reload:
+        settings["reload"]["enabled"] = False
+    if args.reload:
+        settings["reload"]["enabled"] = True
 
     from game import Game  # imported here so --list-themes doesn't open a window
     Game(settings, args.theme).run()

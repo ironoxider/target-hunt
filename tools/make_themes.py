@@ -108,6 +108,13 @@ def extra_sounds(folder):
     # a cheeky two-part "voice-like" slide, low then squeaky high
     write_wav(os.path.join(s, "toasty.wav"),
               sweep(220, 260, 0.16, "saw", 0.3) + silence(0.03) + sweep(520, 980, 0.32, "triangle", 0.4))
+    # reload: a slide pulled back and snapped forward
+    write_wav(os.path.join(s, "reload.wav"),
+              mix(noise(0.06, 0.5, 40, 0.6), sweep(900, 500, 0.05, "square", 0.15))
+              + silence(0.12)
+              + mix(noise(0.08, 0.7, 35, 0.4), sweep(300, 120, 0.08, "square", 0.25)))
+    # empty: a dry click
+    write_wav(os.path.join(s, "empty.wav"), mix(noise(0.03, 0.6, 90, 0.2), sweep(1800, 1200, 0.02, "square", 0.15)))
     # a short "gotcha" jingle
     write_wav(os.path.join(s, "gotcha.wav"),
               notes([(392, 0.1), (523, 0.1), (659, 0.1), (0, 0.05), (523, 0.08), (659, 0.08), (784, 0.35)], "square", 0.25))
@@ -435,7 +442,7 @@ def build_default():
         ],
         "sounds": {k: f"sounds/{k}.wav" for k in (
             "shot", "hit", "fall", "land", "flyaway", "spawn", "round_start", "round_clear",
-            "perfect", "game_over", "dog_happy", "laugh", "bark", "sniff")},
+            "perfect", "game_over", "dog_happy", "laugh", "bark", "sniff", "reload", "empty")},
     }
     with open(os.path.join(folder, "theme.json"), "w", encoding="utf-8") as f:
         json.dump(theme, f, indent=2)

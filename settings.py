@@ -29,6 +29,13 @@ DEFAULTS = {
     "hit_padding": 10,  # extra pixels around a target that still count as a hit
     "popups_enabled": True,  # random pop-ups such as Toasty (theme.json "popups")
     "secrets_enabled": True,  # secret actions such as the rick roll (theme.json "secrets")
+    # Magazine-and-reload shooting. Set "enabled" to false for the classic 3 shots per wave.
+    "reload": {
+        "enabled": True,
+        "magazine_size": 6,  # shots before you must reload; refilled at the start of each round
+        "reload_time": 0.8,  # seconds a reload takes (you can't shoot meanwhile)
+        "offscreen_reload": True,  # shooting at the very edge of the screen reloads (light guns)
+    },
     "gameplay": {
         "targets_per_wave": 2,
         "waves_per_round": 5,

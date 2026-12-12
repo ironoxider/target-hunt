@@ -81,6 +81,8 @@ class Game:
         self.flash = 0.0
         self.paused = False  # set after a secret opens a web page
         self.flyer_message_time = 0.0  # Shooter vs Flyer: how long to keep showing "FLYER ESCAPED"
+        self.ammo = 0  # reload mode: shots left in the magazine
+        self.reload_timer = 0.0  # reload mode: seconds until the reload finishes
         self.message = ""
         self.running = True
         self.go_to_menu()
@@ -166,6 +168,8 @@ class Game:
         self.round += 1
         self.wave = 0
         self.results = []  # True/False per target this round
+        self.ammo = self.settings["reload"]["magazine_size"]  # reload mode: full magazine each round
+        self.reload_timer = 0.0
         self.speed = min(g["base_speed"] + g["speed_increase_per_round"] * (self.round - 1), g["max_speed"])
         self.hits_needed = min(g["hits_needed_start"] + (self.round - 1) // 2, g["hits_needed_max"],
                                g["targets_per_wave"] * g["waves_per_round"])
@@ -289,6 +293,12 @@ class Game:
                 self.go_to_menu()
         elif event.type == pygame.JOYDEVICEADDED:
             self.joysticks.append(pygame.joystick.Joystick(event.device_index))
+        # Reload: right click, or R (not in Shooter vs Flyer, where the keyboard is player 2's)
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            self.start_reload()
+        elif (event.type == pygame.KEYDOWN and event.key == pygame.K_r and self.state != CALIBRATE
+              and self.gun.keys_and_gamepads):
+            self.start_reload()
         if self.gun.is_trigger(event):
             self.on_trigger()
 
@@ -306,7 +316,12 @@ class Game:
                 self.go_to_menu()
             return
 
-        if self.state in (MENU, WAVE, INTRO, REACT) and not (self.state == WAVE and (self.shots == 0 or self.escaping)):
+        if (self.state == WAVE and self.reload_on and self.settings["reload"]["offscreen_reload"]
+                and self.at_screen_edge(aim)):
+            self.start_reload()  # light guns: shooting off the screen reloads
+            return
+
+        if self.state in (MENU, INTRO, REACT) or self.can_fire():
             # Every real shot is checked for secrets (out-of-ammo clicks in a wave don't count).
             secret = self.secrets.on_shot(aim, self.dog.hit_rect(), self.dog.laughing)
             if secret:
@@ -322,8 +337,11 @@ class Game:
             self.dog.skip()
         elif self.state == REACT:
             self.fire_effects()
-        elif self.state == WAVE and self.shots > 0 and not self.escaping:
-            self.shots -= 1
+        elif self.state == WAVE and self.can_fire():
+            if self.reload_on:
+                self.ammo -= 1
+            else:
+                self.shots -= 1
             self.fire_effects()
             pad = self.settings["hit_padding"]
             for target in reversed(self.targets):  # the one drawn on top is hit first
@@ -332,6 +350,8 @@ class Game:
                     self.score += self.settings["gameplay"]["points_per_hit"]
                     self.popups.event("hit")
                     break
+        elif self.state == WAVE and self.reload_on and not self.escaping:
+            self.theme.play("empty")  # out of ammo, or still reloading
         elif self.state == GAME_OVER and self.state_time > 1.0:
             self.go_to_menu()
 
@@ -370,6 +390,29 @@ class Game:
         else:
             open_url()
 
+    # -- shooting and reloading ---------------------------------------------
+    @property
+    def reload_on(self):
+        return bool(self.settings["reload"]["enabled"])
+
+    def can_fire(self):
+        """Would a trigger pull in a wave fire a real shot right now?"""
+        if self.state != WAVE or self.escaping:
+            return False
+        if self.reload_on:
+            return self.ammo > 0 and self.reload_timer <= 0
+        return self.shots > 0
+
+    def at_screen_edge(self, pos):
+        w, h = self.size
+        return pos[0] <= 1 or pos[1] <= 1 or pos[0] >= w - 2 or pos[1] >= h - 2
+
+    def start_reload(self):
+        if (self.reload_on and self.state in (INTRO, WAVE, REACT) and self.reload_timer <= 0
+                and self.ammo < self.settings["reload"]["magazine_size"]):
+            self.reload_timer = float(self.settings["reload"]["reload_time"])
+            self.theme.play("reload")
+
     def fire_effects(self):
         self.theme.play("shot")
         if self.settings["shot_flash"]:
@@ -384,6 +427,11 @@ class Game:
         self.flash = max(0.0, self.flash - dt)
         self.dog.update(dt)
         self.flyer_message_time = max(0.0, self.flyer_message_time - dt)
+        if self.reload_timer > 0:
+            self.reload_timer -= dt
+            if self.reload_timer <= 0:
+                self.reload_timer = 0.0
+                self.ammo = self.settings["reload"]["magazine_size"]
         if self.mode == VERSUS:
             steer = self.read_steering()
             for t in self.targets:
@@ -396,7 +444,8 @@ class Game:
         elif self.state == WAVE:
             self.wave_timer -= dt
             flying = [t for t in self.targets if t.state == Target.FLYING]
-            if flying and not self.escaping and (self.wave_timer <= 0 or self.shots == 0):
+            out_of_shots = not self.reload_on and self.shots == 0  # with reloading, only time runs out
+            if flying and not self.escaping and (self.wave_timer <= 0 or out_of_shots):
                 self.escaping = True
                 for t in flying:
                     t.escape()
@@ -534,10 +583,25 @@ class Game:
         self.text("R%d" % self.round, self.font, (50, cy), self.theme.hud_accent)
 
         # shots left
-        shots = self.shots if self.state == WAVE else g["shots_per_wave"]
-        for i in range(g["shots_per_wave"]):
-            r = pygame.Rect(100 + i * 22, cy - 14, 12, 28)
+        if self.reload_on:
+            capacity = self.settings["reload"]["magazine_size"]
+            shots = self.ammo
+        else:
+            capacity = g["shots_per_wave"]
+            shots = self.shots if self.state == WAVE else capacity
+        step = min(22, 210 // max(1, capacity))  # squeeze big magazines into the space
+        for i in range(capacity):
+            r = pygame.Rect(100 + i * step, cy - 14, max(3, step - 10), 28)
             pygame.draw.rect(self.screen, self.theme.hud_accent if i < shots else (70, 70, 70), r, border_radius=4)
+        if self.reload_on and self.reload_timer > 0:
+            total_time = max(0.01, float(self.settings["reload"]["reload_time"]))
+            done = 1 - self.reload_timer / total_time
+            bar_w = capacity * step - 10
+            pygame.draw.rect(self.screen, (70, 70, 70), (100, cy + 18, bar_w, 5))
+            pygame.draw.rect(self.screen, self.theme.hud_accent, (100, cy + 18, round(bar_w * done), 5))
+        if (self.reload_on and self.state == WAVE and self.ammo == 0 and self.reload_timer <= 0
+                and int(self.state_time * 3) % 2 == 0):
+            self.text("RELOAD!", self.font, (w // 2, h - 96), self.theme.hud_accent)
 
         # hit tracker for the round
         total = g["targets_per_wave"] * g["waves_per_round"]

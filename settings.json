@@ -10,6 +10,12 @@
   "hit_padding": 10,
   "popups_enabled": true,
   "secrets_enabled": true,
+  "reload": {
+    "enabled": true,
+    "magazine_size": 6,
+    "reload_time": 0.8,
+    "offscreen_reload": true
+  },
   "gameplay": {
     "targets_per_wave": 2,
     "waves_per_round": 5,
