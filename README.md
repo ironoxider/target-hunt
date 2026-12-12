@@ -28,7 +28,7 @@ Files app doesn't work. On the first run it asks to install one system package
 (`python3-venv`). Answer Y, and it carries on to install pygame and start the game.
 
 Command-line options work with the launchers too: `play.sh --theme night`, `--fullscreen`,
-`--windowed`, `--no-crosshair`, `--list-themes`.
+`--windowed`, `--no-crosshair`, `--no-reload`, `--list-themes`.
 
 **Manual way:** `pip install -r requirements.txt`, then `python main.py`.
 
@@ -54,6 +54,7 @@ computers, IT may need to allow it.
 |---|---|
 | Aim | Mouse, or a light gun that acts as a mouse |
 | Shoot | Left click, Space, or any gamepad button |
+| Reload | Right click, R, or shoot the very edge of the screen (when reloading is on) |
 | Menu | Shoot a button, or 1 / Enter = 1 player, 2 = take turns, 3 = shooter vs flyer, C = calibrate, T = next theme |
 | Back / quit | Esc |
 | Toggle fullscreen | F11 |
@@ -71,6 +72,22 @@ computers, IT may need to allow it.
 All the pictures, sounds, chances, triggers and links are set in each theme's `theme.json`
 (see THEMES.md). To switch them off, set `"popups_enabled": false` or
 `"secrets_enabled": false` in `settings.json`.
+
+## Reloading (can be turned off)
+
+By default you have a **6-shot magazine** that carries over between waves and refills at the
+start of each round. Birds only fly away when time runs out, so when you're empty you reload:
+right-click, press **R**, or shoot at the very edge of the screen (how most light guns reload).
+A reload takes 0.8 seconds and you can't shoot meanwhile. An empty trigger just clicks, and
+"RELOAD!" flashes.
+
+**To turn it off** and go back to the classic 3 shots per wave, set `"enabled": false` under
+`"reload"` in `settings.json`, or start the game with `--no-reload` (`--reload` forces it on).
+The other settings there: `magazine_size`, `reload_time`, and `offscreen_reload` (set it to
+`false` if mouse players keep reloading by accident at the screen edge).
+
+In Shooter vs Flyer, R doesn't reload, because the keyboard belongs to player 2; use
+right-click or the screen edge.
 
 ## Game modes
 

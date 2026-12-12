@@ -95,6 +95,7 @@ too, name them:
 | `flyaway` | Remaining targets escape |
 | `round_start`, `round_clear`, `perfect`, `game_over` | Round events |
 | `sniff`, `bark` | Dog intro |
+| `reload`, `empty` | Reloading starts, and the trigger is pulled with no ammo |
 | `dog_happy`, `laugh` | Dog pops up with a catch, or with nothing |
 
 ## Pop-ups (the "Toasty" effect)
