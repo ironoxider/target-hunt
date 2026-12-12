@@ -12,6 +12,17 @@ from theme import Theme, list_themes
 MENU, CALIBRATE, INTRO, WAVE, REACT, ROUND_END, GAME_OVER = (
     "menu", "calibrate", "intro", "wave", "react", "round_end", "game_over")
 
+# Game modes
+SOLO, TURNS, VERSUS = "solo", "turns", "versus"
+
+# Player 2's steering keys in Shooter vs Flyer (arrows or WASD)
+STEER_KEYS = {
+    pygame.K_LEFT: (-1, 0), pygame.K_a: (-1, 0),
+    pygame.K_RIGHT: (1, 0), pygame.K_d: (1, 0),
+    pygame.K_UP: (0, -1), pygame.K_w: (0, -1),
+    pygame.K_DOWN: (0, 1), pygame.K_s: (0, 1),
+}
+
 # Where the calibration targets appear, as fractions of the screen size.
 CALIBRATION_POINTS = [(0.12, 0.15), (0.88, 0.15), (0.5, 0.5), (0.12, 0.85), (0.88, 0.85)]
 
@@ -19,8 +30,17 @@ CALIBRATION_POINTS = [(0.12, 0.15), (0.88, 0.15), (0.5, 0.5), (0.12, 0.85), (0.8
 class Button:
     def __init__(self, label, center, action):
         self.label, self.center, self.action = label, center, action
-        self.rect = pygame.Rect(0, 0, 320, 56)
+        self.rect = pygame.Rect(0, 0, 480, 48)
         self.rect.center = center
+
+
+class Player:
+    def __init__(self, name, short):
+        self.name = name  # shown in messages, e.g. "PLAYER 1"
+        self.short = short  # shown in the score bar, e.g. "P1"
+        self.score = 0
+        self.round = 0
+        self.out = False  # Take Turns: failed a round
 
 
 class Game:
@@ -54,10 +74,13 @@ class Game:
             name = self.theme_names[0]
         self.load_theme(name)
 
-        self.score = 0
+        self.mode = SOLO
+        self.players = [Player("PLAYER 1", "P1")]
+        self.current = 0  # index of the player whose turn it is
         self.high_score = 0
         self.flash = 0.0
         self.paused = False  # set after a secret opens a web page
+        self.flyer_message_time = 0.0  # Shooter vs Flyer: how long to keep showing "FLYER ESCAPED"
         self.message = ""
         self.running = True
         self.go_to_menu()
@@ -78,6 +101,28 @@ class Game:
         self.load_theme(self.theme_names[i])
         self.go_to_menu()
 
+    # -- players ------------------------------------------------------------
+    # score and round belong to whoever's turn it is (in Shooter vs Flyer, always the shooter).
+    @property
+    def player(self):
+        return self.players[self.current]
+
+    @property
+    def score(self):
+        return self.player.score
+
+    @score.setter
+    def score(self, value):
+        self.player.score = value
+
+    @property
+    def round(self):
+        return self.player.round
+
+    @round.setter
+    def round(self, value):
+        self.player.round = value
+
     # -- state changes -------------------------------------------------------
     def set_state(self, state):
         self.state = state
@@ -85,12 +130,17 @@ class Game:
 
     def go_to_menu(self):
         w, h = self.size
-        self.buttons = [
-            Button("START", (w // 2, int(h * 0.42)), self.new_game),
-            Button("CALIBRATE", (w // 2, int(h * 0.42) + 72), self.start_calibration),
-            Button("THEME: " + self.theme.title, (w // 2, int(h * 0.42) + 144), self.next_theme),
-            Button("QUIT", (w // 2, int(h * 0.42) + 216), self.quit),
+        items = [
+            ("1 PLAYER", lambda: self.new_game(SOLO)),
+            ("2 PLAYERS: TAKE TURNS", lambda: self.new_game(TURNS)),
+            ("2 PLAYERS: SHOOTER VS FLYER", lambda: self.new_game(VERSUS)),
+            ("CALIBRATE", self.start_calibration),
+            ("THEME: " + self.theme.title, self.next_theme),
+            ("QUIT", self.quit),
         ]
+        top = int(h * 0.36)
+        self.buttons = [Button(label, (w // 2, top + i * 58), action) for i, (label, action) in enumerate(items)]
+        self.gun.keys_and_gamepads = True
         self.targets = []
         self.dog.reset()
         self.set_state(MENU)
@@ -98,9 +148,17 @@ class Game:
     def quit(self):
         self.running = False
 
-    def new_game(self):
-        self.score = 0
-        self.round = 0
+    def new_game(self, mode=SOLO):
+        self.mode = mode
+        if mode == TURNS:
+            self.players = [Player("PLAYER 1", "P1"), Player("PLAYER 2", "P2")]
+        elif mode == VERSUS:
+            self.players = [Player("SHOOTER", "SHOOT"), Player("FLYER", "FLY")]
+        else:
+            self.players = [Player("PLAYER 1", "P1")]
+        self.current = 0
+        # In Shooter vs Flyer the keyboard and gamepads steer player 2's bird, so they mustn't fire.
+        self.gun.keys_and_gamepads = mode != VERSUS
         self.start_round()
 
     def start_round(self):
@@ -120,6 +178,10 @@ class Game:
     def start_wave(self):
         g = self.settings["gameplay"]
         self.targets = [Target(self.theme, self.size, self.speed, self.rng) for _ in range(g["targets_per_wave"])]
+        if self.mode == VERSUS and self.targets:
+            flyer = self.rng.choice(self.targets)
+            flyer.controlled = True
+            flyer.steer_speed = self.speed * g["flyer_speed"]
         self.shots = g["shots_per_wave"]
         self.wave_timer = g["wave_time"]
         self.escaping = False
@@ -128,6 +190,9 @@ class Game:
 
     def end_wave(self):
         hits = [t for t in self.targets if t.state == Target.DOWN]
+        if self.mode == VERSUS and any(t.controlled and t.state == Target.GONE for t in self.targets):
+            self.players[1].score += self.settings["gameplay"]["flyer_points_per_escape"]
+            self.flyer_message_time = 1.5
         self.results.extend([True] * len(hits) + [False] * (len(self.targets) - len(hits)))
         x = hits[-1].x if hits else self.size[0] / 2
         self.dog.start_reaction(len(hits), x)
@@ -151,11 +216,37 @@ class Game:
             self.message = "ROUND %d CLEAR" % self.round
             self.theme.play("round_clear")
         else:
-            self.message = "GAME OVER"
+            self.player.out = True
+            if self.mode == TURNS and not all(p.out for p in self.players):
+                self.message = "%s IS OUT" % self.player.name
+            else:
+                self.message = "GAME OVER"
             self.theme.play("game_over")
             self.popups.event("game_over")
-        self.high_score = max(self.high_score, self.score)
+        self.high_score = max([self.high_score] + [p.score for p in self.players])
         self.set_state(ROUND_END)
+
+    def next_turn(self):
+        """After a round: whose go is it next, or is the game over?"""
+        if self.mode == TURNS:
+            # Swap to the other player if they're still in, otherwise the same player goes again.
+            order = [(self.current + 1) % len(self.players), self.current]
+            for i in order:
+                if not self.players[i].out:
+                    self.current = i
+                    self.start_round()
+                    return
+            self.set_state(GAME_OVER)
+        elif self.passed:
+            self.start_round()
+        else:
+            self.set_state(GAME_OVER)
+
+    def winner_text(self):
+        a, b = self.players
+        if a.score == b.score:
+            return "IT'S A TIE!"
+        return "%s WINS!" % (a if a.score > b.score else b).name
 
     def start_calibration(self):
         self.cal_pairs = []
@@ -182,8 +273,12 @@ class Game:
                     self.go_to_menu()
             elif event.key == pygame.K_F11:
                 pygame.display.toggle_fullscreen()
-            elif self.state == MENU and event.key == pygame.K_RETURN:
-                self.new_game()
+            elif self.state == MENU and event.key in (pygame.K_RETURN, pygame.K_1, pygame.K_KP1):
+                self.new_game(SOLO)
+            elif self.state == MENU and event.key in (pygame.K_2, pygame.K_KP2):
+                self.new_game(TURNS)
+            elif self.state == MENU and event.key in (pygame.K_3, pygame.K_KP3):
+                self.new_game(VERSUS)
             elif self.state == MENU and event.key == pygame.K_c:
                 self.start_calibration()
             elif self.state == MENU and event.key == pygame.K_t:
@@ -240,6 +335,30 @@ class Game:
         elif self.state == GAME_OVER and self.state_time > 1.0:
             self.go_to_menu()
 
+    def read_steering(self):
+        """Player 2's direction from arrows/WASD and any gamepad stick or d-pad, each -1..1."""
+        x = y = 0.0
+        pressed = pygame.key.get_pressed()
+        for key, (dx, dy) in STEER_KEYS.items():
+            if pressed[key]:
+                x += dx
+                y += dy
+        for js in self.joysticks:
+            try:
+                if js.get_numaxes() >= 2:
+                    ax, ay = js.get_axis(0), js.get_axis(1)
+                    if abs(ax) > 0.25:
+                        x += ax
+                    if abs(ay) > 0.25:
+                        y += ay
+                if js.get_numhats() >= 1:
+                    hx, hy = js.get_hat(0)
+                    x += hx
+                    y -= hy  # hat "up" is +1, screen "up" is -y
+            except pygame.error:
+                pass
+        return (max(-1.0, min(1.0, x)), max(-1.0, min(1.0, y)))
+
     def trigger_secret(self, secret):
         """Show the secret's picture and sound (if any), then open its link (if any)."""
         def open_url():
@@ -264,6 +383,11 @@ class Game:
         self.state_time += dt
         self.flash = max(0.0, self.flash - dt)
         self.dog.update(dt)
+        self.flyer_message_time = max(0.0, self.flyer_message_time - dt)
+        if self.mode == VERSUS:
+            steer = self.read_steering()
+            for t in self.targets:
+                t.steer = steer
         for t in self.targets:
             t.update(dt)
 
@@ -286,10 +410,7 @@ class Game:
             else:
                 self.start_wave()
         elif self.state == ROUND_END and self.state_time > 2.5:
-            if self.passed:
-                self.start_round()
-            else:
-                self.set_state(GAME_OVER)
+            self.next_turn()
 
     # -- drawing -------------------------------------------------------------
     def text(self, msg, font, center, color=None, shadow=True):
@@ -314,6 +435,8 @@ class Game:
 
         for t in self.targets:
             t.draw(self.screen)
+        if self.mode == VERSUS and self.state != MENU:
+            self.draw_flyer_marker()
         self.dog.draw(self.screen, front_layer=False)
         if th.foreground:
             self.screen.blit(th.foreground, (0, 0))
@@ -325,15 +448,31 @@ class Game:
             self.draw_calibration()
         else:
             self.draw_hud()
-            if self.state == INTRO and self.state_time < 2.0:
-                self.text("ROUND %d" % self.round, self.font_big, (w // 2, h // 3))
+            if self.state == INTRO and self.state_time < 2.5:
+                if self.mode == TURNS:
+                    self.text("%s" % self.player.name, self.font_big, (w // 2, h // 3 - 40), th.hud_accent)
+                    self.text("ROUND %d" % self.round, self.font_big, (w // 2, h // 3 + 30))
+                else:
+                    self.text("ROUND %d" % self.round, self.font_big, (w // 2, h // 3))
+                if self.mode == VERSUS and self.round == 1:
+                    self.text("FLYER: steer the P2 bird with arrows, WASD or a gamepad",
+                              self.font_small, (w // 2, h // 3 + 60))
+            elif self.flyer_message_time > 0:
+                self.text("FLYER ESCAPED!  +%d" % self.settings["gameplay"]["flyer_points_per_escape"],
+                          self.font, (w // 2, h // 3), self.theme.player2_color)
             elif self.state == WAVE and self.escaping and any(t.state == Target.ESCAPING for t in self.targets):
                 self.text("FLEW AWAY", self.font_big, (w // 2, h // 3))
             elif self.state == ROUND_END:
                 self.text(self.message, self.font_big, (w // 2, h // 3), th.hud_accent)
             elif self.state == GAME_OVER:
-                self.text("GAME OVER", self.font_big, (w // 2, h // 3), th.hud_accent)
-                self.text("Score %d   Best %d" % (self.score, self.high_score), self.font, (w // 2, h // 3 + 64))
+                if self.mode == SOLO:
+                    self.text("GAME OVER", self.font_big, (w // 2, h // 3), th.hud_accent)
+                    self.text("Score %d   Best %d" % (self.score, self.high_score), self.font, (w // 2, h // 3 + 64))
+                else:
+                    self.text(self.winner_text(), self.font_big, (w // 2, h // 3), th.hud_accent)
+                    a, b = self.players
+                    self.text("%s %d    %s %d" % (a.name, a.score, b.name, b.score),
+                              self.font, (w // 2, h // 3 + 64))
                 if self.state_time > 1.0:
                     self.text("Shoot to continue", self.font_small, (w // 2, h // 3 + 110))
 
@@ -357,7 +496,7 @@ class Game:
     def draw_menu(self):
         w, h = self.size
         self.text("TARGET HUNT", self.font_big, (w // 2, int(h * 0.18)), self.theme.hud_accent)
-        self.text("Shoot a button  |  Enter start  C calibrate  T theme  Esc quit",
+        self.text("Shoot a button  |  1 2 3 start  C calibrate  T theme  Esc quit",
                   self.font_small, (w // 2, int(h * 0.27)))
         aim = self.gun.aim()
         for b in self.buttons:
@@ -413,7 +552,27 @@ class Game:
         if self.state != MENU:
             mark_x = x0 + self.hits_needed * 28 - 1
             pygame.draw.line(self.screen, self.theme.hud_accent, (mark_x, cy - 20), (mark_x, cy + 20), 3)
-        self.text("%06d" % self.score, self.font, (w - 100, cy))
+        if len(self.players) == 1:
+            self.text("%06d" % self.score, self.font, (w - 100, cy))
+        else:
+            # one line per player; the one whose turn it is is highlighted, players who are out are grey
+            for i, p in enumerate(self.players):
+                if self.mode == VERSUS:
+                    color = self.theme.hud_accent if i == 0 else self.theme.player2_color
+                elif p.out:
+                    color = (130, 130, 130)
+                else:
+                    color = self.theme.hud_accent if i == self.current else self.theme.hud_color
+                self.text("%s %06d" % (p.short, p.score), self.font_small, (w - 95, cy - 12 + i * 24), color)
+
+    def draw_flyer_marker(self):
+        """A coloured "P2" arrow above player 2's bird."""
+        color = self.theme.player2_color
+        for t in self.targets:
+            if t.controlled and t.state in (Target.FLYING, Target.ESCAPING):
+                x, y = round(t.x), round(t.y - t.h / 2 - 8)
+                pygame.draw.polygon(self.screen, color, [(x - 9, y - 12), (x + 9, y - 12), (x, y)])
+                self.text("P2", self.font_small, (x, y - 26), color)
 
     def draw_crosshair(self, pos):
         x, y = int(pos[0]), int(pos[1])

@@ -82,12 +82,19 @@ class PointerGun(GunInput):
 
     TRIGGER_KEYS = (pygame.K_SPACE,)
 
+    def __init__(self, calibration):
+        super().__init__(calibration)
+        # Turned off in Shooter vs Flyer, where the keyboard and gamepads belong to player 2.
+        self.keys_and_gamepads = True
+
     def raw_aim(self):
         return pygame.mouse.get_pos()
 
     def is_trigger(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             return True
+        if not self.keys_and_gamepads:
+            return False
         if event.type == pygame.KEYDOWN and event.key in self.TRIGGER_KEYS:
             return True
         if event.type == pygame.JOYBUTTONDOWN:

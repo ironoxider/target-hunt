@@ -54,7 +54,7 @@ computers, IT may need to allow it.
 |---|---|
 | Aim | Mouse, or a light gun that acts as a mouse |
 | Shoot | Left click, Space, or any gamepad button |
-| Menu | Shoot a button, or Enter = start, C = calibrate, T = next theme |
+| Menu | Shoot a button, or 1 / Enter = 1 player, 2 = take turns, 3 = shooter vs flyer, C = calibrate, T = next theme |
 | Back / quit | Esc |
 | Toggle fullscreen | F11 |
 
@@ -71,6 +71,24 @@ computers, IT may need to allow it.
 All the pictures, sounds, chances, triggers and links are set in each theme's `theme.json`
 (see THEMES.md). To switch them off, set `"popups_enabled": false` or
 `"secrets_enabled": false` in `settings.json`.
+
+## Game modes
+
+- **1 Player:** the normal game.
+- **2 Players: Take Turns:** players alternate whole rounds, sharing one gun or mouse, each
+  with their own round number and score. A player who fails a round is out; the other keeps
+  going until they're out too. The higher score wins.
+- **2 Players: Shooter vs Flyer:** player 1 shoots with the gun or mouse. In each wave one
+  bird is marked **P2**, and player 2 steers it with the arrow keys, WASD, or a gamepad's
+  stick or d-pad. The shooter scores for hits as usual; the flyer scores
+  `flyer_points_per_escape` (1500) each time their bird gets away. The game ends when the
+  shooter fails a round, and the higher score wins. In this mode Space and gamepad buttons
+  don't fire, so player 2 can't shoot by accident. Tune the flyer's speed and reward with
+  `flyer_speed` and `flyer_points_per_escape` in `settings.json`. Each theme can set the P2
+  colour with `player2_color`.
+
+Two people can't shoot at the same time yet: the computer merges every mouse-like device
+(light guns, a Wii Remote in DolphinBar mouse mode, touchscreens) into one pointer.
 
 ## How a game works
 

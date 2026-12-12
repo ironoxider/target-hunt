@@ -29,6 +29,7 @@ keeps default's frame sizes and animations.
 | `ground_y` | Pixel row where the grass begins. Targets rise from and fall into this line; the dog pops up from it. |
 | `sky_color` | Fill colour used if there's no background image |
 | `hud_color`, `hud_accent` | Text and highlight colours, `[r, g, b]` |
+| `player2_color` | Colour of player 2's marker and score in Shooter vs Flyer |
 | `escape_tint` | Colour wash while targets fly away, `[r, g, b, alpha]`, or leave it out |
 | `font` | Optional `.ttf` file for all text |
 | `crosshair` | Optional image to replace the drawn crosshair |

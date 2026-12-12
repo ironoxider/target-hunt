@@ -114,6 +114,7 @@ class Theme:
         self.hud_accent = tuple(data.get("hud_accent", [255, 210, 60]))
         self.escape_tint = data.get("escape_tint")  # [r, g, b, alpha] or None
         self.sky_color = tuple(data.get("sky_color", [90, 160, 230]))
+        self.player2_color = tuple(data.get("player2_color", [80, 210, 255]))
 
         self.background = self._image(data.get("background"), full_screen=True)
         self.foreground = self._image(data.get("foreground"), full_screen=True)

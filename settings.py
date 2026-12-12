@@ -41,6 +41,8 @@ DEFAULTS = {
         "perfect_round_bonus": 5000,
         "hits_needed_start": 6,
         "hits_needed_max": 9,
+        "flyer_points_per_escape": 1500,  # Shooter vs Flyer: player 2's reward when their bird gets away
+        "flyer_speed": 1.15,  # player 2's bird speed, compared with the other birds
     },
 }
 

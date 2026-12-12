@@ -27,6 +27,9 @@ class Target:
         angle = rng.uniform(math.radians(-150), math.radians(-30))  # mostly upward
         self.vx, self.vy = math.cos(angle) * speed, math.sin(angle) * speed
         self.facing_left = self.vx < 0
+        self.controlled = False  # True: player 2 steers this one (Shooter vs Flyer)
+        self.steer = (0.0, 0.0)  # player 2's stick/keys direction, set by the game each frame
+        self.steer_speed = speed
         self._pick_next_turn()
 
     def _pick_next_turn(self):
@@ -61,20 +64,33 @@ class Target:
         self.t += dt
         if self.state == Target.FLYING:
             self.turn_in -= dt
-            if self.turn_in <= 0:
+            steering = False
+            if self.controlled:
+                sx, sy = self.steer
+                length = (sx * sx + sy * sy) ** 0.5
+                if length > 0.2:  # with no input it keeps going the way it was heading
+                    steering = True
+                    k = self.steer_speed / max(length, 1.0)
+                    self.vx, self.vy = sx * k, sy * k
+            elif self.turn_in <= 0:
                 angle = math.atan2(self.vy, self.vx) + self.rng.uniform(-1.4, 1.4)
                 self.vx, self.vy = math.cos(angle) * self.speed, math.sin(angle) * self.speed
                 self._pick_next_turn()
             self.x += self.vx * dt
             self.y += self.vy * dt
+            # At an edge, birds bounce off. A bird player 2 is steering stops at the edge
+            # instead, so it doesn't jitter back and forth while they push against it.
             if self.x < self.left_limit or self.x > self.right_limit:
-                self.vx = -self.vx
+                if not steering:
+                    self.vx = -self.vx
                 self.x = min(max(self.x, self.left_limit), self.right_limit)
             if self.y < self.top_limit:
-                self.vy = abs(self.vy)
+                if not steering:
+                    self.vy = abs(self.vy)
                 self.y = self.top_limit
             if self.y > self.bottom_limit and self.t > 0.8:  # let it climb out of the grass first
-                self.vy = -abs(self.vy)
+                if not steering:
+                    self.vy = -abs(self.vy)
                 self.y = self.bottom_limit
             self.facing_left = self.vx < 0
         elif self.state == Target.HIT:
