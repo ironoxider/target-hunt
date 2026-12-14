@@ -27,7 +27,7 @@
   ],
   "bonus_round": {
     "every": 3,
-    "title": "SPIRIT ROUND!",
+    "title": "KIARA'S SPIRIT ROUND!",
     "points_multiplier": 2,
     "target": {
       "sheet": "bonus_target.png",
