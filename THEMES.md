@@ -22,7 +22,9 @@ keeps default's frame sizes and animations.
 
 | Key | Meaning |
 |---|---|
-| `name` | Shown on the menu |
+| `name` | Theme name, shown on the menu's theme button |
+| `title` | Big title at the top of the menu (default `TARGET HUNT`) |
+| `logo`, `logo_size` | Optional picture shown either side of the menu title, and its width in pixels (default 110) |
 | `extends` | Another theme folder to borrow from |
 | `background` | Image behind everything. Scaled to the screen (960×720 by default). |
 | `foreground` | Image in front of the targets and dog, usually grass. **Must be transparent above the ground line.** The dog hides behind it. |
@@ -36,6 +38,7 @@ keeps default's frame sizes and animations.
 | `target` | Sprite sheet for the targets (see below) |
 | `dog` | Sprite sheet for the dog (see below) |
 | `sounds` | Map of sound name to file. A list of files picks one at random each time. |
+| `bonus_round` | Optional special round with its own targets (see below) |
 
 ## Sprite sheets
 
@@ -94,6 +97,7 @@ too, name them:
 | `fall`, `land` | It falls, and hits the ground |
 | `flyaway` | Remaining targets escape |
 | `round_start`, `round_clear`, `perfect`, `game_over` | Round events |
+| `bonus_round` | Start of a bonus round (plays after `round_start`) |
 | `sniff`, `bark` | Dog intro |
 | `reload`, `empty` | Reloading starts, and the trigger is pulled with no ammo |
 | `dog_happy`, `laugh` | Dog pops up with a catch, or with nothing |
@@ -124,7 +128,7 @@ the game. List as many as you like under `popups`:
 | `cooldown` | Seconds before it can appear again |
 
 Events: `hit` (each target hit), `double_hit` (every target in a wave hit), `miss` (a wave
-with no hits), `dog_laugh`, `perfect_round`, `round_start`, `game_over`.
+with no hits), `dog_laugh`, `perfect_round`, `round_start`, `bonus_round`, `game_over`.
 
 **Tip:** a photo of a person cut out with a transparent background, plus a short recording
 of them saying a catchphrase, makes the best pop-up. Get their permission first.
@@ -170,6 +174,33 @@ songs, clips or pictures you don't have the rights to. For personal-only files, 
 a theme folder named with a `private-` prefix (for example `themes/private-mine/`); `.gitignore`
 keeps those folders off GitHub.
 
+## Bonus round
+
+Every few rounds, a bonus round can swap in different targets worth more points, with a
+picture faintly in the sky and its own title:
+
+```json
+"bonus_round": {
+  "every": 3,
+  "title": "SPIRIT ROUND!",
+  "points_multiplier": 2,
+  "target": { "sheet": "bonus_target.png", "frame_w": 64, "frame_h": 64, "scale": 1.3,
+              "animations": { "fly": [0, 1, 2, 1], "hit": [3], "fall": [4, 5], "escape": [6, 7] } },
+  "image": "logo.png", "image_size": 300, "image_alpha": 90
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `every` | Rounds 3, 6, 9… are bonus rounds when this is 3 |
+| `title` | Shown under the round number (default `BONUS ROUND!`) |
+| `points_multiplier` | Points per hit are multiplied by this (default 2) |
+| `target` | Targets for the bonus round, as a sprite sheet or `frames` like the normal `target`. Leave it out to keep the normal targets. |
+| `image`, `image_size`, `image_alpha` | Optional picture drawn in the sky during the round, its width, and how see-through it is (0–255, default 110) |
+
+Leave `bonus_round` out of a theme for no bonus rounds. A `bonus_round` sound and pop-up
+event let you add a fanfare.
+
 ## Your own dog from a photo
 
 `tools/dog_from_photo.py` turns a photo of a real dog into a pixel-art dog with every animation
@@ -188,10 +219,18 @@ For the best result:
 - Use a **plain background** (wall, floor, lawn). Better still, cut the dog out first and save
   it as a PNG with a transparent background: iPhone/iPad Photos (press and hold the dog),
   Android Gallery or Photos, Windows Photos or Paint ("Remove background"), or Mac Preview.
-- If bits of background are left, lower `--tolerance` (default 30). If bits of the dog
-  vanish, also lower it, or use a cut-out.
+- If bits of background are left, raise `--tolerance` (default 30). If bits of the dog
+  vanish, lower it, or use a cut-out.
 - Add `--laugh mouth-open.jpg` for the laughing pop-up and `--happy proud.jpg` for holding
   up the catch. Anything you leave out is made from the main photo.
+- Add `--face closeup.jpg` to use a close-up of the dog's face as the surprise pop-up.
+- **Real walking legs from a video:** give a clip of the dog walking past side-on, and the
+  seconds to take frames from (half a second is about one stride):
+  `--video clip.mp4 --start 3.2 --end 3.7`. The frames used are saved in the theme's
+  `video-frames` folder so you can check them. The main photo is then optional. Video needs
+  OpenCV, installed once with `.venv/bin/python -m pip install opencv-python`
+  (Windows: `.venv\Scripts\python -m pip install opencv-python`).
+- Or give 2–6 burst-mode photos in a row with `--walk a.jpg b.jpg c.jpg d.jpg`.
 - `--pixels 32` is blockier, `--pixels 64` more detailed; `--colours` sets the number of
   colours (default 12). `--base night` builds on the night theme.
 - `--popup` also makes the pixel dog the surprise pop-up picture.

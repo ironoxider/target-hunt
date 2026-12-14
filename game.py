@@ -84,6 +84,7 @@ class Game:
         self.ammo = 0  # reload mode: shots left in the magazine
         self.reload_timer = 0.0  # reload mode: seconds until the reload finishes
         self.message = ""
+        self.bonus = False  # this round is the theme's bonus round
         self.running = True
         self.go_to_menu()
 
@@ -144,6 +145,7 @@ class Game:
         self.buttons = [Button(label, (w // 2, top + i * 58), action) for i, (label, action) in enumerate(items)]
         self.gun.keys_and_gamepads = True
         self.targets = []
+        self.bonus = False
         self.dog.reset()
         self.set_state(MENU)
 
@@ -174,14 +176,22 @@ class Game:
         self.hits_needed = min(g["hits_needed_start"] + (self.round - 1) // 2, g["hits_needed_max"],
                                g["targets_per_wave"] * g["waves_per_round"])
         self.targets = []
+        bonus = self.theme.bonus
+        every = int(bonus.get("every", 5)) if bonus else 0
+        self.bonus = bool(bonus) and every > 0 and self.round % every == 0
         self.dog.start_intro()
         self.theme.play("round_start")
-        self.popups.event("round_start")
+        if self.bonus:
+            self.theme.play("bonus_round")
+            self.popups.event("bonus_round")
+        else:
+            self.popups.event("round_start")
         self.set_state(INTRO)
 
     def start_wave(self):
         g = self.settings["gameplay"]
-        self.targets = [Target(self.theme, self.size, self.speed, self.rng) for _ in range(g["targets_per_wave"])]
+        sheet = self.theme.bonus_target if self.bonus else None
+        self.targets = [Target(self.theme, self.size, self.speed, self.rng, sheet) for _ in range(g["targets_per_wave"])]
         if self.mode == VERSUS and self.targets:
             flyer = self.rng.choice(self.targets)
             flyer.controlled = True
@@ -347,13 +357,19 @@ class Game:
             for target in reversed(self.targets):  # the one drawn on top is hit first
                 if target.contains(aim, pad):
                     target.shoot()
-                    self.score += self.settings["gameplay"]["points_per_hit"]
+                    self.score += self.points_per_hit()
                     self.popups.event("hit")
                     break
         elif self.state == WAVE and self.reload_on and not self.escaping:
             self.theme.play("empty")  # out of ammo, or still reloading
         elif self.state == GAME_OVER and self.state_time > 1.0:
             self.go_to_menu()
+
+    def points_per_hit(self):
+        points = self.settings["gameplay"]["points_per_hit"]
+        if self.bonus:
+            points = round(points * float(self.theme.bonus.get("points_multiplier", 2)))
+        return points
 
     def read_steering(self):
         """Player 2's direction from arrows/WASD and any gamepad stick or d-pad, each -1..1."""
@@ -477,6 +493,9 @@ class Game:
             self.screen.blit(th.background, (0, 0))
         else:
             self.screen.fill(th.sky_color)
+        if self.bonus and th.bonus_image and self.state != MENU:
+            img = th.bonus_image
+            self.screen.blit(img, img.get_rect(center=(w // 2, th.ground_y // 2)))
         if self.state == WAVE and self.escaping and th.escape_tint:
             tint = pygame.Surface(self.size, pygame.SRCALPHA)
             tint.fill(th.escape_tint)
@@ -503,6 +522,13 @@ class Game:
                     self.text("ROUND %d" % self.round, self.font_big, (w // 2, h // 3 + 30))
                 else:
                     self.text("ROUND %d" % self.round, self.font_big, (w // 2, h // 3))
+                if self.bonus:
+                    b = th.bonus
+                    title = b.get("title", "BONUS ROUND!")
+                    self.text(title, self.font, (w // 2, h // 3 + 64 + (30 if self.mode == TURNS else 0)), th.hud_accent)
+                    mult = float(b.get("points_multiplier", 2))
+                    if mult != 1:
+                        self.text("Points x%g" % mult, self.font_small, (w // 2, h // 3 + 108 + (30 if self.mode == TURNS else 0)))
                 if self.mode == VERSUS and self.round == 1:
                     self.text("FLYER: steer the P2 bird with arrows, WASD or a gamepad",
                               self.font_small, (w // 2, h // 3 + 60))
@@ -544,7 +570,13 @@ class Game:
 
     def draw_menu(self):
         w, h = self.size
-        self.text("TARGET HUNT", self.font_big, (w // 2, int(h * 0.18)), self.theme.hud_accent)
+        title_y = int(h * 0.18)
+        self.text(self.theme.menu_title, self.font_big, (w // 2, title_y), self.theme.hud_accent)
+        logo = self.theme.logo
+        if logo:
+            half = self.font_big.size(self.theme.menu_title)[0] // 2 + 30 + logo.get_width() // 2
+            for x in (w // 2 - half, w // 2 + half):
+                self.screen.blit(logo, logo.get_rect(center=(x, title_y)))
         self.text("Shoot a button  |  1 2 3 start  C calibrate  T theme  Esc quit",
                   self.font_small, (w // 2, int(h * 0.27)))
         aim = self.gun.aim()

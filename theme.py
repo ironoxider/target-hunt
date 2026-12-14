@@ -122,6 +122,28 @@ class Theme:
         self.target = self._sheet(data.get("target", {}), "target")
         self.dog = self._sheet(data.get("dog", {}), "dog")
 
+        # Menu: optional title text and a logo shown either side of it.
+        self.menu_title = data.get("title", "TARGET HUNT")
+        self.logo = self.load_image(data.get("logo")) if data.get("logo") else None
+        if self.logo:
+            size = int(data.get("logo_size", 110))
+            self.logo = pygame.transform.smoothscale(self.logo, (size, round(self.logo.get_height() * size / self.logo.get_width())))
+
+        # Bonus round: every few rounds, different targets worth more points.
+        self.bonus = data.get("bonus_round") or None
+        self.bonus_target = self.bonus_image = None
+        if self.bonus:
+            if self.bonus.get("target"):
+                self.bonus_target = self._sheet(self.bonus["target"], "target")
+            if self.bonus.get("image"):
+                self.bonus_image = self.load_image(self.bonus["image"])
+                if self.bonus_image:
+                    size = int(self.bonus.get("image_size", 300))
+                    img = self.bonus_image
+                    img = pygame.transform.smoothscale(img, (size, round(img.get_height() * size / img.get_width())))
+                    img.set_alpha(int(self.bonus.get("image_alpha", 110)))
+                    self.bonus_image = img
+
         font_path = self.find(data["font"]) if data.get("font") else None
         self.font_path = font_path
 

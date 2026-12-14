@@ -10,7 +10,7 @@ import pygame
 SLIDE_TIME = 0.15  # seconds to slide in, and to slide out
 
 # Game events a pop-up can react to (see Game.event calls in game.py)
-EVENTS = ("hit", "double_hit", "miss", "dog_laugh", "perfect_round", "round_start", "game_over")
+EVENTS = ("hit", "double_hit", "miss", "dog_laugh", "perfect_round", "round_start", "bonus_round", "game_over")
 
 
 class Popup:

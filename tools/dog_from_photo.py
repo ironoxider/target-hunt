@@ -15,7 +15,12 @@ Best results:
   use "Remove background" in Photos or Paint; on a Mac use Preview's Remove Background.
   Save the cut-out as a PNG.
 - Extra photos are optional: --laugh (mouth open), --happy (for holding the catch),
-  --jump. Anything you leave out is made from the main photo.
+  --jump, --face (a close-up for the surprise pop-up). Anything you leave out is made from
+  the main photo.
+- For real walking legs, give a video of the dog walking past side-on and when to look:
+      --video clip.mp4 --start 3.2 --end 3.7
+  (half a second is about one stride; the frames used are saved in video-frames/ to check),
+  or give a few photos in a row from burst mode with --walk a.jpg b.jpg c.jpg d.jpg.
 
 Folders whose names start with "private-" are left out of git, so family photos stay private.
 """
@@ -38,10 +43,12 @@ THEMES_DIR = os.path.join(ROOT, "themes")
 
 
 # -- cutting the dog out of the photo -----------------------------------------
-def load_photo(path, work=200):
+def load_photo(path_or_surface, work=200):
     """The photo shrunk to about `work` pixels across, with an alpha channel."""
-    img = pygame.image.load(path)
-    img = img.convert_alpha() if pygame.display.get_surface() else img.convert_alpha()
+    img = path_or_surface
+    if isinstance(img, str):
+        img = pygame.image.load(img)
+    img = img.convert_alpha()
     w, h = img.get_size()
     k = work / max(w, h)
     if k < 1:
@@ -128,16 +135,62 @@ def crop_to_subject(img):
     return img.subsurface(rect).copy()
 
 
+# -- video ----------------------------------------------------------------------------
+def frames_from_video(path, start, end, count, save_dir):
+    """Pull `count` evenly spaced frames between start and end seconds of a video clip."""
+    try:
+        import cv2
+    except ImportError:
+        raise SystemExit("Reading video needs OpenCV. Install it once with:\n"
+                         "    .venv/bin/python -m pip install opencv-python      (Linux, Mac, Pi)\n"
+                         "    .venv\\Scripts\\python -m pip install opencv-python   (Windows)")
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        raise SystemExit(f"Could not open the video {path}")
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    length = cap.get(cv2.CAP_PROP_FRAME_COUNT) / fps if cap.get(cv2.CAP_PROP_FRAME_COUNT) > 0 else None
+    if end is None:
+        end = start + 0.5  # about one stride of a walking dog
+    if length and end > length:
+        raise SystemExit(f"The video is only {length:.1f} seconds long.")
+    os.makedirs(save_dir, exist_ok=True)
+    surfaces = []
+    for i in range(count):
+        t = start + (end - start) * i / max(1, count - 1) if count > 1 else start
+        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+        ok, frame = cap.read()
+        if not ok:
+            raise SystemExit(f"Could not read the video at {t:.2f} seconds.")
+        cv2.imwrite(os.path.join(save_dir, f"frame{i + 1}_{t:.2f}s.jpg"), frame)
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        h, w = rgb.shape[:2]
+        surfaces.append(pygame.image.frombuffer(rgb.tobytes(), (w, h), "RGB").copy())
+    cap.release()
+    return surfaces
+
+
 # -- pixel art ------------------------------------------------------------------
-def pixelate(img, grid, colours):
-    """Shrink to a small grid of chunky pixels with a limited set of colours."""
+def shrink(img, k):
     w, h = img.get_size()
-    k = (grid - 2) / max(w, h)  # leave room for the outline
-    small = pygame.transform.smoothscale(img, (max(1, round(w * k)), max(1, round(h * k))))
+    return pygame.transform.smoothscale(img, (max(1, round(w * k)), max(1, round(h * k))))
+
+
+def fit_scale(imgs, grid):
+    """One scale for a set of cut-outs, so frames of the same animation match in size."""
+    return (grid - 2) / max(max(i.get_width(), i.get_height()) for i in imgs)  # room for the outline
+
+
+def opaque_colours(img):
+    w, h = img.get_size()
+    return [tuple(img.get_at((x, y)))[:3] for x in range(w) for y in range(h) if img.get_at((x, y)).a >= 128]
+
+
+def pixelate(img, k, palette):
+    """Shrink by k to chunky pixels, drawn only in the palette's colours, with an outline."""
+    small = shrink(img, k)
     sw, sh = small.get_size()
     pts = [(x, y) for x in range(sw) for y in range(sh) if small.get_at((x, y)).a >= 128]
     cols = [tuple(small.get_at(p))[:3] for p in pts]
-    palette = kmeans(cols, colours)
     out = pygame.Surface((sw, sh), pygame.SRCALPHA)
     for p, c in zip(pts, cols):
         out.set_at(p, nearest(palette, c) + (255,))
@@ -224,26 +277,47 @@ def build(args):
     pygame.display.set_mode((1, 1))
     from theme import Theme
 
-    def sprite_from(path):
-        img = load_photo(path)
+    def cutout(src, flip=args.flip):
+        img = load_photo(src)
         if not has_transparency(img):
             img = remove_background(img, args.tolerance)
         img = crop_to_subject(keep_biggest_blob(img))
-        if args.flip:
-            img = pygame.transform.flip(img, True, False)
-        return pixelate(img, args.pixels, args.colours)
+        return pygame.transform.flip(img, True, False) if flip else img
 
-    main = sprite_from(args.photo)
-    laugh = sprite_from(args.laugh) if args.laugh else main
-    happy = sprite_from(args.happy) if args.happy else main
-    jump = sprite_from(args.jump) if args.jump else tilt(main, 14)
+    folder = os.path.join(THEMES_DIR, args.name)
+    walk_srcs = list(args.walk or [])
+    if args.video:
+        walk_srcs += frames_from_video(args.video, args.start, args.end, args.count,
+                                       os.path.join(folder, "video-frames"))
+    if not args.photo and not walk_srcs:
+        raise SystemExit("Give a photo of the dog, or --walk photos, or a --video.")
+    walk_cuts = [cutout(w) for w in walk_srcs]
+    main_cut = cutout(args.photo) if args.photo else walk_cuts[len(walk_cuts) // 2]
+    extra = {name: cutout(path) for name, path in
+             (("laugh", args.laugh), ("happy", args.happy), ("jump", args.jump)) if path}
+    face_cut = cutout(args.face, flip=False) if args.face else None
     g, s = args.pixels, args.size
+
+    # One set of colours for every frame, so the dog looks the same in every animation.
+    k_body = fit_scale(walk_cuts + [main_cut], g)
+    pool = []
+    for img in walk_cuts + [main_cut] + list(extra.values()):
+        pool += opaque_colours(shrink(img, fit_scale([img], g)))
+    random.seed(3)
+    palette = kmeans(random.sample(pool, min(len(pool), 6000)), args.colours)
+
+    main = pixelate(main_cut, k_body, palette)
+    walking = [pixelate(c, k_body, palette) for c in walk_cuts]
+    laugh = pixelate(extra["laugh"], fit_scale([extra["laugh"]], g), palette) if "laugh" in extra else main
+    happy = pixelate(extra["happy"], fit_scale([extra["happy"]], g), palette) if "happy" in extra else main
+    jump = pixelate(extra["jump"], k_body, palette) if "jump" in extra else tilt(main, 14)
 
     base = Theme(args.base, (960, 720))
     bird = base.target.frame("hit", 0, fallback="fly")
 
     frames = {
-        "walk": [to_frame(main, g, s, 0, 1), to_frame(main, g, s, 1), to_frame(main, g, s, 0, -1), to_frame(main, g, s, 1)],
+        "walk": ([to_frame(w, g, s) for w in walking] if len(walking) >= 2 else
+                 [to_frame(main, g, s, 0, 1), to_frame(main, g, s, 1), to_frame(main, g, s, 0, -1), to_frame(main, g, s, 1)]),
         "sniff": [to_frame(tilt(main, -6), g, s), to_frame(tilt(main, -9), g, s)],
         "jump": [to_frame(jump, g, s)],
         "hold_one": [with_catch(to_frame(happy, g, s), bird, 1)],
@@ -251,7 +325,6 @@ def build(args):
         "laugh": [to_frame(laugh, g, s, 0), to_frame(laugh, g, s, 2)],
     }
 
-    folder = os.path.join(THEMES_DIR, args.name)
     os.makedirs(os.path.join(folder, "dog"), exist_ok=True)
     spec = {}
     for anim, imgs in frames.items():
@@ -270,12 +343,21 @@ def build(args):
     data["extends"] = args.base
     data["dog"] = {"frames": spec, "fps": 8, "scale": 1.0}
 
-    if args.popup:
-        popup = pygame.transform.scale(to_frame(laugh, g, g), (192, 192))
+    if args.popup or face_cut:
+        if face_cut:
+            fg = args.face_pixels
+            k = fit_scale([face_cut], fg)  # a picture on its own, so it gets its own colours
+            face = pixelate(face_cut, k, kmeans(opaque_colours(shrink(face_cut, k)), args.colours + 4))
+            popup = pygame.transform.scale(to_frame(face, fg, fg), (216, 216))
+        else:
+            popup = pygame.transform.scale(to_frame(laugh, g, g), (192, 192))
         os.makedirs(os.path.join(folder, "popups"), exist_ok=True)
         pygame.image.save(popup, os.path.join(folder, "popups", "dog.png"))
-        popups = base.data.get("popups", [])
-        data["popups"] = [dict(p, image="popups/dog.png") for p in popups] or [
+        # Swap the picture of the surprise ("toasty") pop-up; leave any other pop-ups alone.
+        popups = data.get("popups") or base.data.get("popups", [])
+        swapped = [dict(p, image="popups/dog.png") if p.get("events") == ["hit"] or "toasty" in str(p.get("image"))
+                   else p for p in popups]
+        data["popups"] = swapped if swapped else [
             {"name": "dog", "image": "popups/dog.png", "corner": "bottom_right", "duration": 0.9,
              "events": ["hit"], "chance": 0.05, "cooldown": 20}]
 
@@ -294,7 +376,14 @@ def build(args):
 
 def main():
     p = argparse.ArgumentParser(description="Make a pixel-art game dog from a photo of your dog.")
-    p.add_argument("photo", help="photo of the dog, side view (JPG or PNG; a cut-out PNG works best)")
+    p.add_argument("photo", nargs="?", help="photo of the dog, side view (JPG or PNG; a cut-out PNG works best)")
+    p.add_argument("--walk", nargs="+", metavar="PHOTO", help="2 or more photos in a row of the dog walking, for real leg movement")
+    p.add_argument("--video", help="a video of the dog walking past, side on; frames are taken between --start and --end")
+    p.add_argument("--start", type=float, default=0.0, help="video: seconds in where the walking frames start")
+    p.add_argument("--end", type=float, help="video: seconds in where they end (default start + 0.5)")
+    p.add_argument("--count", type=int, default=4, help="video: how many walking frames to take (default 4)")
+    p.add_argument("--face", help="optional close-up of the dog's face for the surprise pop-up")
+    p.add_argument("--face-pixels", type=int, default=64, help="detail of the face pop-up (default 64)")
     p.add_argument("--laugh", help="optional photo for the laughing pop-up (mouth open)")
     p.add_argument("--happy", help="optional photo for holding up the catch")
     p.add_argument("--jump", help="optional photo for the jump into the grass")
@@ -309,9 +398,9 @@ def main():
                    help="background removal: higher removes more (default 30); ignored for cut-out PNGs")
     p.add_argument("--popup", action="store_true", help="also use the pixel dog as the surprise pop-up picture")
     args = p.parse_args()
-    for photo in (args.photo, args.laugh, args.happy, args.jump):
+    for photo in [args.photo, args.laugh, args.happy, args.jump, args.face, args.video] + (args.walk or []):
         if photo and not os.path.isfile(photo):
-            raise SystemExit(f"Can't find the photo {photo}")
+            raise SystemExit(f"Can't find the file {photo}")
     if not args.name.startswith("private-"):
         print("Note: theme folders that don't start with 'private-' are included if you push to git.")
     folder = build(args)

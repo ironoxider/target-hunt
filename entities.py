@@ -8,9 +8,9 @@ import pygame
 class Target:
     FLYING, HIT, FALLING, DOWN, ESCAPING, GONE = range(6)
 
-    def __init__(self, theme, screen_size, speed, rng=random):
+    def __init__(self, theme, screen_size, speed, rng=random, sheet=None):
         self.theme = theme
-        self.sheet = theme.target
+        self.sheet = sheet or theme.target  # a bonus round can bring its own targets
         self.rng = rng
         w, _ = screen_size
         self.w, self.h = self.sheet.size
