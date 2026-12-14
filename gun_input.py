@@ -82,13 +82,36 @@ class PointerGun(GunInput):
 
     TRIGGER_KEYS = (pygame.K_SPACE,)
 
-    def __init__(self, calibration):
+    SNAP = 40  # pixels: a bigger jump than this is a real move, not a wobble, so follow at once
+
+    def __init__(self, calibration, smoothing=0.0):
         super().__init__(calibration)
         # Turned off in Shooter vs Flyer, where the keyboard and gamepads belong to player 2.
         self.keys_and_gamepads = True
+        # 0 = follow the pointer exactly; up to about 0.9 = steadier but a little behind.
+        # Steadies the shake of a Wii Remote or other handheld pointer.
+        self.smoothing = max(0.0, min(0.95, float(smoothing)))
+        self._pos = None
+
+    def _jumped(self, x, y):
+        px, py = self._pos
+        return abs(x - px) > self.SNAP or abs(y - py) > self.SNAP
+
+    def update(self, dt):
+        """Call once a frame: moves the smoothed aim towards the pointer."""
+        x, y = pygame.mouse.get_pos()
+        if self._pos is None or self.smoothing <= 0 or self._jumped(x, y):
+            self._pos = (x, y)
+            return
+        keep = self.smoothing ** (dt * 60)  # the same feel at any frame rate
+        px, py = self._pos
+        self._pos = (px * keep + x * (1 - keep), py * keep + y * (1 - keep))
 
     def raw_aim(self):
-        return pygame.mouse.get_pos()
+        x, y = pygame.mouse.get_pos()
+        if self._pos is None or self.smoothing <= 0 or self._jumped(x, y):
+            return (x, y)  # light guns jump the pointer and fire at once: use where it is now
+        return (round(self._pos[0]), round(self._pos[1]))
 
     def is_trigger(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:

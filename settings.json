@@ -8,6 +8,7 @@
   "shot_flash": true,
   "volume": 0.8,
   "hit_padding": 10,
+  "aim_smoothing": 0.7,
   "popups_enabled": true,
   "secrets_enabled": true,
   "reload": {

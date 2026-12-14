@@ -54,7 +54,7 @@ computers, IT may need to allow it.
 |---|---|
 | Aim | Mouse, or a light gun that acts as a mouse |
 | Shoot | Left click, Space, or any gamepad button |
-| Reload | Right click, R, or shoot the very edge of the screen (when reloading is on) |
+| Reload | Right click, R, Page Up / Page Down, or shoot the very edge of the screen (when reloading is on) |
 | Menu | Shoot a button, or 1 / Enter = 1 player, 2 = take turns, 3 = shooter vs flyer, C = calibrate, T = next theme |
 | Back / quit | Esc |
 | Toggle fullscreen | F11 |
@@ -135,7 +135,21 @@ tools/make_themes.py   draws and synthesizes the placeholder 'default' and 'nigh
 ## Using a light gun
 
 The game only reads the pointer position and a trigger, so any gun that shows up as a USB
-mouse works as-is (GUN4IR, Samco, Sinden, or a Wii Remote through a mouse-mapping tool).
+mouse works as-is (GUN4IR, Samco, Sinden, or a Wii Remote through a DolphinBar).
+
+**Wii Remote with a Mayflash DolphinBar:** plug in the DolphinBar, centre it above or below
+the screen, and press its MODE button until mode 1 (mouse) is lit. Press the DolphinBar's
+SYNC button, then the red SYNC button inside the remote's battery cover. The pointer then
+follows the remote, B is the trigger, the D-pad sends arrow keys, and two of the buttons send
+Page Up and Page Down, which reload. In mode 1 the nunchuk sends nothing.
+
+**Shaky pointer?** A handheld remote wobbles, so the game steadies small movements while
+big, fast moves still go straight to where you point. Change `"aim_smoothing"` in
+`settings.json` (0 = off, 0.7 = default, up to 0.9 = steadier but a little slower to follow),
+or start with `--smoothing 0.8`.
+
+**What does each button send?** Run `.venv/bin/python tools/button_test.py`
+(Windows: `.venv\Scripts\python tools\button_test.py`) and press the buttons one at a time.
 
 1. Run in fullscreen (`--fullscreen`) so the gun's screen edges match the game's.
 2. Choose **CALIBRATE** and shoot the five targets. The correction is saved to `calibration.json`.

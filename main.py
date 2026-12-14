@@ -19,6 +19,8 @@ def main():
     parser.add_argument("--no-crosshair", action="store_true", help="hide the crosshair (for real light guns)")
     parser.add_argument("--no-reload", action="store_true", help="classic 3 shots per wave, no reloading")
     parser.add_argument("--reload", action="store_true", help="magazine and reloading (overrides settings.json)")
+    parser.add_argument("--smoothing", type=float, metavar="N",
+                        help="steady a shaky pointer: 0 = off, 0.7 = default, up to 0.9")
     parser.add_argument("--list-themes", action="store_true", help="print available themes and exit")
     args = parser.parse_args()
 
@@ -37,6 +39,8 @@ def main():
         settings["reload"]["enabled"] = False
     if args.reload:
         settings["reload"]["enabled"] = True
+    if args.smoothing is not None:
+        settings["aim_smoothing"] = args.smoothing
 
     from game import Game  # imported here so --list-themes doesn't open a window
     Game(settings, args.theme).run()

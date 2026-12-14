@@ -27,6 +27,7 @@ DEFAULTS = {
     "shot_flash": True,
     "volume": 0.8,
     "hit_padding": 10,  # extra pixels around a target that still count as a hit
+    "aim_smoothing": 0.7,  # 0 = exact; higher steadies a shaky pointer (Wii Remote) but lags a little; max 0.9
     "popups_enabled": True,  # random pop-ups such as Toasty (theme.json "popups")
     "secrets_enabled": True,  # secret actions such as the rick roll (theme.json "secrets")
     # Magazine-and-reload shooting. Set "enabled" to false for the classic 3 shots per wave.

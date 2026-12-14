@@ -65,7 +65,7 @@ class Game:
         self.rng = random.Random()
 
         self.calibration = Calibration.load(CALIBRATION_PATH)
-        self.gun = PointerGun(self.calibration)
+        self.gun = PointerGun(self.calibration, settings.get("aim_smoothing", 0.0))
 
         self.theme_names = list_themes()
         name = theme_name or settings["theme"]
@@ -303,11 +303,12 @@ class Game:
                 self.go_to_menu()
         elif event.type == pygame.JOYDEVICEADDED:
             self.joysticks.append(pygame.joystick.Joystick(event.device_index))
-        # Reload: right click, or R (not in Shooter vs Flyer, where the keyboard is player 2's)
+        # Reload: right click, R, or Page Up/Down (sent by Wii Remote buttons through a
+        # DolphinBar); not in Shooter vs Flyer, where the keyboard is player 2's.
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
             self.start_reload()
-        elif (event.type == pygame.KEYDOWN and event.key == pygame.K_r and self.state != CALIBRATE
-              and self.gun.keys_and_gamepads):
+        elif (event.type == pygame.KEYDOWN and event.key in (pygame.K_r, pygame.K_PAGEUP, pygame.K_PAGEDOWN)
+              and self.state != CALIBRATE and self.gun.keys_and_gamepads):
             self.start_reload()
         if self.gun.is_trigger(event):
             self.on_trigger()
@@ -436,6 +437,7 @@ class Game:
 
     # -- update --------------------------------------------------------------
     def update(self, dt):
+        self.gun.update(dt)
         if self.paused:
             return
         self.popups.update(dt)
