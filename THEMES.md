@@ -170,6 +170,35 @@ songs, clips or pictures you don't have the rights to. For personal-only files, 
 a theme folder named with a `private-` prefix (for example `themes/private-mine/`); `.gitignore`
 keeps those folders off GitHub.
 
+## Your own dog from a photo
+
+`tools/dog_from_photo.py` turns a photo of a real dog into a pixel-art dog with every animation
+the game needs, in a new theme called `private-mydog`:
+
+- **Windows:** drag the photo onto `Make-Dog.bat`.
+- **Linux, Mac, Raspberry Pi:** in the game folder, run
+  `.venv/bin/python tools/dog_from_photo.py photo.jpg --popup`, then `./play.sh --theme private-mydog`.
+
+Run the game once first so its Python environment exists. Then look at
+`themes/private-mydog/preview.png` to see every frame.
+
+For the best result:
+
+- Use a **side view** of the whole dog. The dog should face right; add `--flip` if it faces left.
+- Use a **plain background** (wall, floor, lawn). Better still, cut the dog out first and save
+  it as a PNG with a transparent background: iPhone/iPad Photos (press and hold the dog),
+  Android Gallery or Photos, Windows Photos or Paint ("Remove background"), or Mac Preview.
+- If bits of background are left, lower `--tolerance` (default 30). If bits of the dog
+  vanish, also lower it, or use a cut-out.
+- Add `--laugh mouth-open.jpg` for the laughing pop-up and `--happy proud.jpg` for holding
+  up the catch. Anything you leave out is made from the main photo.
+- `--pixels 32` is blockier, `--pixels 64` more detailed; `--colours` sets the number of
+  colours (default 12). `--base night` builds on the night theme.
+- `--popup` also makes the pixel dog the surprise pop-up picture.
+
+The theme folder starts with `private-`, so the photos stay off GitHub. Running the tool again
+replaces the dog frames but keeps any other changes you made to that theme.
+
 ## Tips
 
 - Free tools: Piskel or Aseprite for pixel-art sprite sheets, GIMP or Krita for backgrounds,

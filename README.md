@@ -148,6 +148,10 @@ or a webcam tracking an IR dot), write a subclass of `GunInput` in `gun_input.py
 
 ## Making your own theme
 
+**Use your own dog:** drag a photo of it onto `Make-Dog.bat` (Windows), or run
+`.venv/bin/python tools/dog_from_photo.py photo.jpg --popup` (Linux, Mac, Raspberry Pi), then
+play with `--theme private-mydog`. See [THEMES.md](THEMES.md#your-own-dog-from-a-photo).
+
 See [THEMES.md](THEMES.md). The quickest start is to copy `themes/night`, which only replaces
 a few files and borrows the rest from `default`.
 
