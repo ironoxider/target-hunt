@@ -185,9 +185,37 @@ def opaque_colours(img):
     return [tuple(img.get_at((x, y)))[:3] for x in range(w) for y in range(h) if img.get_at((x, y)).a >= 128]
 
 
-def pixelate(img, k, palette):
+def brighten(img, gamma):
+    """Lift dark colours (gamma above 1) so a black dog's eyes and markings still show."""
+    if gamma == 1:
+        return img
+    lut = [round(255 * (v / 255) ** (1 / gamma)) for v in range(256)]
+    out = img.copy()
+    w, h = out.get_size()
+    for x in range(w):
+        for y in range(h):
+            c = out.get_at((x, y))
+            if c.a:
+                out.set_at((x, y), (lut[c.r], lut[c.g], lut[c.b], c.a))
+    return out
+
+
+def body_scales(imgs, grid):
+    """A scale per walking frame, so the dog's body is the same size in each one even if the
+    camera moved closer or further away."""
+    k = fit_scale(imgs, grid)
+    areas = [len(opaque_colours(shrink(i, k))) for i in imgs]
+    target = sorted(areas)[len(areas) // 2]
+    out = []
+    for img, area in zip(imgs, areas):
+        ki = k * (target / max(1, area)) ** 0.5
+        out.append(min(ki, fit_scale([img], grid)))  # but never bigger than the frame
+    return out
+
+
+def pixelate(img, k, palette, gamma=1.0):
     """Shrink by k to chunky pixels, drawn only in the palette's colours, with an outline."""
-    small = shrink(img, k)
+    small = brighten(shrink(img, k), gamma)
     sw, sh = small.get_size()
     pts = [(x, y) for x in range(sw) for y in range(sh) if small.get_at((x, y)).a >= 128]
     cols = [tuple(small.get_at(p))[:3] for p in pts]
@@ -302,15 +330,20 @@ def build(args):
     k_body = fit_scale(walk_cuts + [main_cut], g)
     pool = []
     for img in walk_cuts + [main_cut] + list(extra.values()):
-        pool += opaque_colours(shrink(img, fit_scale([img], g)))
+        pool += opaque_colours(brighten(shrink(img, fit_scale([img], g)), args.brighten))
     random.seed(3)
     palette = kmeans(random.sample(pool, min(len(pool), 6000)), args.colours)
 
-    main = pixelate(main_cut, k_body, palette)
-    walking = [pixelate(c, k_body, palette) for c in walk_cuts]
-    laugh = pixelate(extra["laugh"], fit_scale([extra["laugh"]], g), palette) if "laugh" in extra else main
-    happy = pixelate(extra["happy"], fit_scale([extra["happy"]], g), palette) if "happy" in extra else main
-    jump = pixelate(extra["jump"], k_body, palette) if "jump" in extra else tilt(main, 14)
+    gm = args.brighten
+    ks = body_scales(walk_cuts, g) if walk_cuts else []
+    walking = [pixelate(c, k, palette, gm) for c, k in zip(walk_cuts, ks)]
+    if args.photo or not walking:
+        main = pixelate(main_cut, k_body, palette, gm)
+    else:
+        main = walking[len(walking) // 2]
+    laugh = pixelate(extra["laugh"], fit_scale([extra["laugh"]], g), palette, gm) if "laugh" in extra else main
+    happy = pixelate(extra["happy"], fit_scale([extra["happy"]], g), palette, gm) if "happy" in extra else main
+    jump = pixelate(extra["jump"], k_body, palette, gm) if "jump" in extra else tilt(main, 14)
 
     base = Theme(args.base, (960, 720))
     bird = base.target.frame("hit", 0, fallback="fly")
@@ -347,7 +380,7 @@ def build(args):
         if face_cut:
             fg = args.face_pixels
             k = fit_scale([face_cut], fg)  # a picture on its own, so it gets its own colours
-            face = pixelate(face_cut, k, kmeans(opaque_colours(shrink(face_cut, k)), args.colours + 4))
+            face = pixelate(face_cut, k, kmeans(opaque_colours(brighten(shrink(face_cut, k), gm)), args.colours + 4), gm)
             popup = pygame.transform.scale(to_frame(face, fg, fg), (216, 216))
         else:
             popup = pygame.transform.scale(to_frame(laugh, g, g), (192, 192))
@@ -396,6 +429,8 @@ def main():
     p.add_argument("--size", type=int, default=144, help="frame size on screen in pixels (default 144)")
     p.add_argument("--tolerance", type=int, default=30,
                    help="background removal: higher removes more (default 30); ignored for cut-out PNGs")
+    p.add_argument("--brighten", type=float, default=1.0,
+                   help="lift dark colours so a dark dog's face shows, e.g. 1.4 (default 1 = unchanged)")
     p.add_argument("--popup", action="store_true", help="also use the pixel dog as the surprise pop-up picture")
     args = p.parse_args()
     for photo in [args.photo, args.laugh, args.happy, args.jump, args.face, args.video] + (args.walk or []):

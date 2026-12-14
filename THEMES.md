@@ -234,6 +234,10 @@ For the best result:
 - `--pixels 32` is blockier, `--pixels 64` more detailed; `--colours` sets the number of
   colours (default 12). `--base night` builds on the night theme.
 - `--popup` also makes the pixel dog the surprise pop-up picture.
+- **Dark dogs:** `--brighten 1.2` lifts dark colours a little so the eyes and markings of a
+  black dog still show at pixel size. Much more than 1.3 washes the coat out to grey.
+- For the pop-up poses, a head-and-shoulders crop works better than the whole dog, since
+  only the top of the dog shows above the grass.
 
 The theme folder starts with `private-`, so the photos stay off GitHub. Running the tool again
 replaces the dog frames but keeps any other changes you made to that theme.

@@ -65,7 +65,7 @@
   "popups": [
     {
       "name": "toasty",
-      "image": "popups/toasty.png",
+      "image": "popups/dog.png",
       "sound": "sounds/toasty.wav",
       "corner": "bottom_right",
       "duration": 0.9,
@@ -87,5 +87,34 @@
       "chance": 1.0,
       "cooldown": 0
     }
-  ]
+  ],
+  "dog": {
+    "frames": {
+      "walk": [
+        "dog/walk1.png",
+        "dog/walk2.png",
+        "dog/walk3.png",
+        "dog/walk4.png"
+      ],
+      "sniff": [
+        "dog/sniff1.png",
+        "dog/sniff2.png"
+      ],
+      "jump": [
+        "dog/jump1.png"
+      ],
+      "hold_one": [
+        "dog/hold_one1.png"
+      ],
+      "hold_two": [
+        "dog/hold_two1.png"
+      ],
+      "laugh": [
+        "dog/laugh1.png",
+        "dog/laugh2.png"
+      ]
+    },
+    "fps": 8,
+    "scale": 1.0
+  }
 }
