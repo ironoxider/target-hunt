@@ -1,0 +1,91 @@
+{
+  "name": "The Hudson School",
+  "extends": "default",
+  "title": "HUDSON HUNT",
+  "logo": "logo.png",
+  "logo_size": 110,
+  "hud_color": [
+    255,
+    255,
+    255
+  ],
+  "hud_accent": [
+    247,
+    193,
+    22
+  ],
+  "player2_color": [
+    235,
+    70,
+    85
+  ],
+  "escape_tint": [
+    170,
+    31,
+    46,
+    70
+  ],
+  "bonus_round": {
+    "every": 3,
+    "title": "SPIRIT ROUND!",
+    "points_multiplier": 2,
+    "target": {
+      "sheet": "bonus_target.png",
+      "frame_w": 64,
+      "frame_h": 64,
+      "scale": 1.3,
+      "fps": 12,
+      "animations": {
+        "fly": [
+          0,
+          1,
+          2,
+          1
+        ],
+        "hit": [
+          3
+        ],
+        "fall": [
+          4,
+          5
+        ],
+        "escape": [
+          6,
+          7
+        ]
+      }
+    },
+    "image": "logo.png",
+    "image_size": 300,
+    "image_alpha": 90
+  },
+  "sounds": {
+    "bonus_round": "sounds/perfect.wav"
+  },
+  "popups": [
+    {
+      "name": "toasty",
+      "image": "popups/toasty.png",
+      "sound": "sounds/toasty.wav",
+      "corner": "bottom_right",
+      "duration": 0.9,
+      "events": [
+        "hit"
+      ],
+      "chance": 0.05,
+      "cooldown": 20
+    },
+    {
+      "name": "school pride",
+      "image": "popups/logo.png",
+      "sound": "sounds/perfect.wav",
+      "corner": "center",
+      "duration": 1.2,
+      "events": [
+        "perfect_round"
+      ],
+      "chance": 1.0,
+      "cooldown": 0
+    }
+  ]
+}
